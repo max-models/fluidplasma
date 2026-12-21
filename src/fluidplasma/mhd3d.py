@@ -96,7 +96,7 @@ def _cyclic(axis: int) -> tuple[int, int, int]:
 
 def _physical_order(frame: tuple[int, int, int]) -> tuple[int, int, int]:
     """The axis order that puts a permutation ``frame`` back into physical (x, y, z)."""
-    return tuple(frame.index(axis) for axis in range(3))
+    return frame.index(0), frame.index(1), frame.index(2)
 
 
 def _along(array: np.ndarray, axis: int, start: int, stop: int) -> np.ndarray:
@@ -400,7 +400,7 @@ class MHD3D:
         width on all of them).
         """
         module = xp.get_array_module(potential[0])
-        faces = out if out is not None else [None] * 3
+        faces: list[np.ndarray] = out if out is not None else []
         for a in range(3):
             _, b, c = _cyclic(a)
             value = (
@@ -409,7 +409,7 @@ class MHD3D:
                 + self.mean_field[a]
             )
             if out is None:
-                faces[a] = value
+                faces.append(value)
             else:
                 faces[a][...] = value
         return faces
@@ -747,8 +747,8 @@ class MHD3D:
                 momentum = [
                     patch.field(self.names[f"momentum_{a}"]).local for a in "xyz"
                 ]
-                work = sum(m * ga for m, ga in zip(momentum, g, strict=True))
-                sources[id(patch)] = (rho, work.copy())
+                work = momentum[0] * g[0] + momentum[1] * g[1] + momentum[2] * g[2]
+                sources[id(patch)] = (rho, work)
         for name in CONSERVED_3D:
             self.register.update(
                 self.names[name],
