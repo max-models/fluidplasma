@@ -23,6 +23,7 @@ def test_a_3d_orszag_tang_on_the_gpu_matches_host_and_2d():
     host = MHD3D.orszag_tang(16, layers=2)
     device = MHD3D.orszag_tang(16, layers=2, backend="cupy")
     plane = MHD2D.orszag_tang(16)
+    assert device.stable_step() == pytest.approx(host.stable_step(), rel=1e-12)
     for _ in range(10):
         dt = plane.stable_step()
         plane.step(dt)
@@ -152,5 +153,50 @@ def test_an_unknown_backend_is_refused():
 
 
 def test_the_default_backend_is_the_active_one():
+    assert xp.get_backend() == "numpy"
     model = MHD3D.orszag_tang(4, layers=2)
-    assert model.backend == xp.get_backend() == "numpy"
+    assert model.backend == "numpy"
+
+
+def test_the_active_cupy_backend_runs_the_default_and_explicit_backends():
+    with xp.use_backend("cupy"):
+        model = MHD3D.orszag_tang(8, layers=2)
+        assert model.backend == "cupy"
+        patch = model.hierarchy.local_patches[0]
+        assert isinstance(patch.field(model.names["density"]).local, np.ndarray)
+        dt = model.stable_step()
+        model.step(dt)
+        assert isinstance(model._buffers(patch)["prim"], cp.ndarray)
+        assert model.divergence() < 1e-14
+        reference = MHD3D.orszag_tang(8, layers=2, backend="numpy")
+        assert reference.backend == "numpy"
+        reference.step(dt)
+        for name in ("density", "pressure", "magnetic_field_y"):
+            np.testing.assert_allclose(
+                model.dataset()[name].values,
+                reference.dataset()[name].values,
+                rtol=0,
+                atol=1e-12,
+            )
+
+
+def test_stable_step_matches_the_uniform_fast_speed_rate():
+    mean = (0.3, -0.2, 0.5)
+    velocity = (0.1, -0.2, 0.3)
+    rho, pressure, gamma, cfl = 1.2, 0.7, 5.0 / 3.0, 0.3
+    spacing = (1.0 / 4.0, 2.0 / 5.0, 3.0 / 6.0)
+    a2 = gamma * pressure / rho
+    b2 = sum(b**2 for b in mean) / rho
+    rate = 0.0
+    for a in range(3):
+        root = np.sqrt(max((a2 + b2) ** 2 - 4.0 * a2 * mean[a] ** 2 / rho, 0.0))
+        fast = np.sqrt(0.5 * (a2 + b2 + root))
+        rate += (abs(velocity[a]) + fast) / spacing[a]
+    expected = cfl / rate
+    for backend in (None, "cupy"):
+        mesh = AMRHierarchy(
+            (4, 5, 6), ((0.0, 1.0), (0.0, 2.0), (0.0, 3.0)), periodic=(True,) * 3
+        )
+        model = MHD3D(mesh, mean_field=mean, cfl=cfl, backend=backend)
+        model.set_state(rho, velocity, pressure)
+        assert model.stable_step() == pytest.approx(expected, rel=1e-12)

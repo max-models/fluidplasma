@@ -19,7 +19,7 @@ from fluidplasma.mhd3d import CONSERVED_3D, MHD3D
 WORLD = MPI.COMM_WORLD
 
 
-def run(comm, placement):
+def run(comm, placement, backend=None):
     mesh = AMRHierarchy(
         (8, 8, 8),
         bounds=((0, 1), (0, 1), (0, 1)),
@@ -27,7 +27,7 @@ def run(comm, placement):
         comm=comm,
         placement=placement,
     )
-    model = MHD3D(mesh, resistivity=1e-3)
+    model = MHD3D(mesh, resistivity=1e-3, backend=backend)
     k = 2 * np.pi
     model.set_state(
         1.0,
@@ -58,8 +58,9 @@ def run(comm, placement):
 
 def main() -> None:
     placement = sys.argv[1] if len(sys.argv) > 1 else "morton"
-    spread, drift, divergence = run(WORLD, placement)
-    alone, _, _ = run(MPI.COMM_SELF, placement)
+    backend = sys.argv[2] if len(sys.argv) > 2 else None
+    spread, drift, divergence = run(WORLD, placement, backend)
+    alone, _, _ = run(MPI.COMM_SELF, placement, backend)
     difference = float(np.max(np.abs(spread - alone)))
     if WORLD.Get_rank() == 0:
         print(f"difference {difference:.2e}, drift {drift:.2e}, div {divergence:.2e}")
