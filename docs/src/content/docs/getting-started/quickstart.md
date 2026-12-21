@@ -4,6 +4,7 @@ description: A 1D discharge and a 2D driver plasma with fluidplasma.
 ---
 
 First, ensure that `fluidplasma` is [installed](/fluidplasma/getting-started/installation/).
+The executed form of this quickstart is the [Minimal setup](/fluidplasma/tutorials/setup/) notebook.
 
 ## A 1D discharge
 
