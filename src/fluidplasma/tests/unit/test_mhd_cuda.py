@@ -67,4 +67,4 @@ def test_an_unknown_backend_is_refused():
 
 def test_the_default_backend_is_the_active_one():
     model = MHD2D.orszag_tang(8)
-    assert model.backend == xp.get_backend() == "numpy"
+    assert model.backend == xp.get_backend()

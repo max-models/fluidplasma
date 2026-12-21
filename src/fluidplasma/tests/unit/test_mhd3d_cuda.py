@@ -153,9 +153,8 @@ def test_an_unknown_backend_is_refused():
 
 
 def test_the_default_backend_is_the_active_one():
-    assert xp.get_backend() == "numpy"
     model = MHD3D.orszag_tang(4, layers=2)
-    assert model.backend == "numpy"
+    assert model.backend == xp.get_backend()
 
 
 def test_the_active_cupy_backend_runs_the_default_and_explicit_backends():
