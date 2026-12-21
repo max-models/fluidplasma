@@ -136,13 +136,18 @@ are CuPy arrays; `mhd_primitive` writes its bad-cell count to a one-element arra
 `mhd_rate` accumulates into `out` with atomics, so its caller sets `out` to `[0, inf]`.
 hierarchy's fields stay NumPy (patchwork exchanges their halos, refluxes and restricts them
 with NumPy code), while its per-patch buffers, the seven kernels and the stable-step
-reduction run on the device, with the fields copied per patch and stage. `MHD3D` and
-`GasDynamics` still build NumPy arrays, so their device path is the next step.
+reduction run on the device, with the fields copied per patch and stage. `MHD3D` does the
+same with the `mhd_sweep` and `ct_contact` kernels and the 3D edge slicing; `GasDynamics`
+(backend on its class, in the gasdynamics package) moves its per-patch work buffers and
+`gas_sweep` to the device while the implicit diffusion stays on the host
+(`patchwork.CellOperator`). `backend="cupy"` selects the device for `MHD2D`, `MHD3D` and
+`GasDynamics`; the default is the active cunumpy backend (NumPy), so host runs are
+unchanged.
 
 MPI. Only the patchwork-based models: parallel over patches (a patch is never split);
 reductions (stable step, totals) use `hierarchy.comm.allreduce` with `maybempi.MPI`,
-imported lazily inside the methods. Everything else is serial. No GPU paths in the
-models yet; the kernels are ready for them.
+imported lazily inside the methods. Everything else is serial. The GPU models keep MPI on
+the host: halos, refluxing and the reduction stay NumPy.
 
 Profiling. Coarse operations carry `@profile(..., tags=_PROFILE_TAGS)` from scope-profiler;
 the "fluidplasma" tag is opt-in (registered in `__init__.py` and as an entry point in

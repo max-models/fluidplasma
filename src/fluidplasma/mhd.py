@@ -497,10 +497,10 @@ class MHD2D:
             hierarchy.allocate_field(
                 self.potential, halo=HALO, split=None, centering="node"
             )
-        from patchwork import FluxRegister
+            from patchwork import FluxRegister
 
+            self.register = FluxRegister(hierarchy)
         self.periodic = tuple(hierarchy.periodic)
-        self.register = FluxRegister(hierarchy)
         self._work: dict[tuple, dict[str, Any]] = {}
         self.time = 0.0
         self.steps = 0
@@ -757,9 +757,10 @@ class MHD2D:
             }
             for name, value in values.items():
                 patch.field(self.names[name]).local[...] = value
-        for name in self.names.values():
-            hierarchy.restrict(name)
-        hierarchy.restrict(self.potential)
+        with xp.use_backend("numpy"):
+            for name in self.names.values():
+                hierarchy.restrict(name)
+            hierarchy.restrict(self.potential)
         self.time = 0.0
         self.steps = 0
         self._ready = True
@@ -773,9 +774,10 @@ class MHD2D:
     def _fill_halos(self) -> None:
         """Halos from the hierarchy, then the outflow faces and walls of the domain."""
         hierarchy = self.hierarchy
-        for name in self.names.values():
-            hierarchy.exchange_halos(name)
-        hierarchy.exchange_halos(self.potential, interpolation="quadratic")
+        with xp.use_backend("numpy"):
+            for name in self.names.values():
+                hierarchy.exchange_halos(name)
+            hierarchy.exchange_halos(self.potential, interpolation="quadratic")
         for patch in hierarchy.local_patches:
             shape = hierarchy.level_shape(patch.level)
             for axis in range(2):
@@ -945,15 +947,16 @@ class MHD2D:
             fx, fy, _ = fluxes[id(patch)]
             return fx[x_row, :, h : h + ny], fy[y_row, h : h + nx, :]
 
-        for name, x_row, y_row in zip(CONSERVED, *_FLUX_ROWS, strict=True):
-            self.register.update(
-                self.names[name],
-                lambda patch, x_row=x_row, y_row=y_row: block_fluxes(
-                    patch, x_row, y_row
-                ),
-                dt,
-                scale=scale,
-            )
+        with xp.use_backend("numpy"):
+            for name, x_row, y_row in zip(CONSERVED, *_FLUX_ROWS, strict=True):
+                self.register.update(
+                    self.names[name],
+                    lambda patch, x_row=x_row, y_row=y_row: block_fluxes(
+                        patch, x_row, y_row
+                    ),
+                    dt,
+                    scale=scale,
+                )
         for patch in hierarchy.local_patches:
             potential = patch.field(self.potential).local
             potential -= dt * fluxes[id(patch)][2]
@@ -1021,7 +1024,8 @@ class MHD2D:
                     start[name] = np.empty_like(array)
                 np.copyto(start[name], array)
         self._advance(dt, 0.5 * dt)
-        hierarchy.restrict(self.potential)
+        with xp.use_backend("numpy"):
+            hierarchy.restrict(self.potential)
         self._advance(dt, 0.5 * dt)
         for patch in hierarchy.local_patches:
             start = self._buffers(patch)["start"]
@@ -1029,9 +1033,10 @@ class MHD2D:
                 array = patch.field(name).local
                 array += start[name]
                 array *= 0.5
-        for name in self.names.values():
-            self.register.reflux(name)
-        hierarchy.restrict(self.potential)
+        with xp.use_backend("numpy"):
+            for name in self.names.values():
+                self.register.reflux(name)
+            hierarchy.restrict(self.potential)
         self.time += dt
         self.steps += 1
         return dt
@@ -1072,7 +1077,8 @@ class MHD2D:
             nx, ny = patch.shape
             dx, dy = hierarchy.spacing(patch.level)
             _, bxf, byf, _ = self._primitive(patch)
-            jz = np.abs(self._current(bxf, byf, patch.level))
+            module = xp.get_array_module(bxf)
+            jz = module.abs(self._current(bxf, byf, patch.level))
             # cell (C, R) has the nodes C, C + 1 and R, R + 1: jz index minus one
             cell = 0.25 * sum(
                 jz[h - 1 + a : h - 1 + a + nx, h - 1 + b : h - 1 + b + ny]
@@ -1080,7 +1086,7 @@ class MHD2D:
                 for b in (0, 1)
             )
             (i0, i1), (j0, j1) = patch.box
-            tags[patch.level][i0:i1, j0:j1] |= cell * max(dx, dy) > threshold
+            tags[patch.level][i0:i1, j0:j1] |= _host(cell) * max(dx, dy) > threshold
         return tags
 
     def regrid(self, tags: dict[int, Any], **options: Any) -> None:
@@ -1092,11 +1098,12 @@ class MHD2D:
         self._check_ready()
         from patchwork import FluxRegister
 
-        hierarchy = self.hierarchy.regrid(tags, **options)
-        hierarchy.restrict(self.potential)
-        self.hierarchy = hierarchy
-        self._work = {}
-        self.register = FluxRegister(hierarchy)
+        with xp.use_backend("numpy"):
+            hierarchy = self.hierarchy.regrid(tags, **options)
+            hierarchy.restrict(self.potential)
+            self.hierarchy = hierarchy
+            self._work = {}
+            self.register = FluxRegister(hierarchy)
 
     # Diagnostics ---------------------------------------------------------------#
     def leaf_values(self) -> dict[str, np.ndarray]:
@@ -1138,7 +1145,8 @@ class MHD2D:
                     for b in (0, 1)
                 )
                 block = (slice(h, h + nx), slice(h, h + ny))
-                values = np.stack([*(q[block] for q in prim), corner])
+                module = xp.get_array_module(prim)
+                values = _host(module.stack([*(q[block] for q in prim), corner]))
             # the patch's ranks hold it whole (split=None): share it from its first
             values = hierarchy.comm.bcast(values, root=patch.ranks[0])
             origin = np.array([lo for lo, _ in patch.box])
@@ -1189,11 +1197,13 @@ class MHD2D:
             if fine.level == 0:
                 continue
             coarse_patches = hierarchy.patches_at_level(fine.level - 1)
-            fine_az = hierarchy.gather(fine, self.potential)
+            with xp.use_backend("numpy"):
+                fine_az = hierarchy.gather(fine, self.potential)
             scale = max(scale, float(np.max(np.abs(np.diff(fine_az, axis=0)))))
             scale = max(scale, float(np.max(np.abs(np.diff(fine_az, axis=1)))))
             for coarse in coarse_patches:
-                coarse_az = hierarchy.gather(coarse, self.potential)
+                with xp.use_backend("numpy"):
+                    coarse_az = hierarchy.gather(coarse, self.potential)
                 # the coarse nodes on the fine patch's boundary
                 (fx0, fx1), (fy0, fy1) = fine.box
                 for i in range(fx0 // ratio, fx1 // ratio + 1):
@@ -1215,7 +1225,10 @@ class MHD2D:
     def totals(self) -> dict[str, float]:
         """Integrals of the conserved fields over the domain, from the finest cells."""
         self._check_ready()
-        return {name: self.hierarchy.integral(self.names[name]) for name in CONSERVED}
+        with xp.use_backend("numpy"):
+            return {
+                name: self.hierarchy.integral(self.names[name]) for name in CONSERVED
+            }
 
     def dataset(self, level: int = 0) -> xr.Dataset:
         """The primitive variables of ``level`` as a dataset over its cell centres.
@@ -1230,14 +1243,17 @@ class MHD2D:
         x = hierarchy.lower_bound[0] + (np.arange(nx) + 0.5) * dx
         y = hierarchy.lower_bound[1] + (np.arange(ny) + 0.5) * dy
         fields = {name: np.full((nx, ny), np.nan) for name in (*CONSERVED, "bx", "by")}
-        for patch in hierarchy.patches_at_level(level):
-            (i0, i1), (j0, j1) = patch.box
-            for name in CONSERVED:
-                fields[name][i0:i1, j0:j1] = hierarchy.gather(patch, self.names[name])
-            az = hierarchy.gather(patch, self.potential)
-            bx, by = self._cell_field(patch, az)
-            fields["bx"][i0:i1, j0:j1] = bx
-            fields["by"][i0:i1, j0:j1] = by
+        with xp.use_backend("numpy"):
+            for patch in hierarchy.patches_at_level(level):
+                (i0, i1), (j0, j1) = patch.box
+                for name in CONSERVED:
+                    fields[name][i0:i1, j0:j1] = hierarchy.gather(
+                        patch, self.names[name]
+                    )
+                az = hierarchy.gather(patch, self.potential)
+                bx, by = self._cell_field(patch, az)
+                fields["bx"][i0:i1, j0:j1] = bx
+                fields["by"][i0:i1, j0:j1] = by
         rho = fields["density"]
         u = fields["momentum_x"] / rho
         v = fields["momentum_y"] / rho

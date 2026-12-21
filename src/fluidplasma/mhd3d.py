@@ -46,6 +46,12 @@ limit of the finest cells.
 **Boundaries.** Periodic axes are those the hierarchy declares periodic; the faces of the
 others are outflow (zero-gradient cells, the potential extrapolated linearly).
 
+**On the GPU.** ``MHD3D(..., backend="cupy")`` puts the per-patch work buffers and the
+``mhd_sweep`` and ``ct_contact`` kernels on the device (cunumpy's dispatch) while the
+hierarchy's fields stay NumPy, since patchwork exchanges their halos, refluxes and
+restricts them in NumPy: each patch is copied in and its fluxes and edge fields out per
+stage. The MPI reductions and the diagnostics stay on the host.
+
 **Not yet.** Walls, heat conduction, viscosity, graded axes and r–z; the fields of a patch
 are not split between ranks (place patches with ``placement="morton"`` or
 ``"balanced"``).
@@ -53,9 +59,11 @@ are not split between ranks (place patches with ``placement="morton"`` or
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+import cunumpy as xp
 import numpy as np
 import xarray as xr
 from gasdynamics import LIMITER_CODES, LIMITERS
@@ -66,7 +74,7 @@ from scope_profiler import profile
 from fluidplasma._profiling import _PROFILE_TAGS
 from fluidplasma.kernels.ct_contact import kernel as ct_contact
 from fluidplasma.kernels.mhd_sweep import kernel as mhd_sweep
-from fluidplasma.mhd import HALO, _outflow_cells, _outflow_nodes
+from fluidplasma.mhd import HALO, _host, _outflow_cells, _outflow_nodes
 
 if TYPE_CHECKING:
     from patchwork import AMRHierarchy, Patch
@@ -84,6 +92,11 @@ Value = float | np.ndarray | Callable[..., Any]
 def _cyclic(axis: int) -> tuple[int, int, int]:
     """The axis and the two after it, cyclically: (x, y, z), (y, z, x), (z, x, y)."""
     return axis, (axis + 1) % 3, (axis + 2) % 3
+
+
+def _physical_order(frame: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The axis order that puts a permutation ``frame`` back into physical (x, y, z)."""
+    return frame.index(0), frame.index(1), frame.index(2)
 
 
 def _along(array: np.ndarray, axis: int, start: int, stop: int) -> np.ndarray:
@@ -118,10 +131,11 @@ def _field_at_face(
 
 def _fast_speed(rho, p, bn, bt1, bt2, gamma):
     """The fast magnetosonic speed along the normal."""
+    module = xp.get_array_module(rho)
     a2 = gamma * p / rho
     b2 = (bn**2 + bt1**2 + bt2**2) / rho
-    root = np.sqrt(np.maximum((a2 + b2) ** 2 - 4.0 * a2 * bn**2 / rho, 0.0))
-    return np.sqrt(0.5 * (a2 + b2 + root))
+    root = module.sqrt(module.maximum((a2 + b2) ** 2 - 4.0 * a2 * bn**2 / rho, 0.0))
+    return module.sqrt(0.5 * (a2 + b2 + root))
 
 
 def _alfven_problem() -> ConvergenceProblem:
@@ -176,6 +190,11 @@ class MHD3D:
         gravity: The uniform acceleration ``(g_x, g_y, g_z)``.
         prefix: The prefix of the names of the fields the model allocates on the
             hierarchy (``prefix + "density"``, ..., ``prefix + "ax"``, ...).
+        backend: The backend of the work buffers and the kernels, ``"numpy"`` or
+            ``"cupy"``; by default the active ``cunumpy`` backend. The fields
+            themselves stay on the host: patchwork exchanges their halos,
+            refluxes and restricts them in NumPy, so a GPU run keeps the
+            hierarchy in NumPy and moves the per-patch work to the device.
     """
 
     def __init__(
@@ -189,6 +208,7 @@ class MHD3D:
         cfl: float = 0.3,
         gravity: tuple[float, float, float] = (0.0, 0.0, 0.0),
         prefix: str = "mhd_",
+        backend: str | None = None,
     ) -> None:
         """Allocate the fields on ``hierarchy``; set the state with `set_state`."""
         if hierarchy.ndim != 3:
@@ -214,18 +234,28 @@ class MHD3D:
         self.limiter = limiter
         self.cfl = float(cfl)
         self.gravity = tuple(float(g) for g in gravity)
+        self.backend = xp.get_backend() if backend is None else backend
+        if self.backend not in ("numpy", "cupy"):
+            raise ValueError(f"backend is 'numpy' or 'cupy', got {backend!r}")
         self.names = {name: prefix + name for name in CONSERVED_3D}
         self.potential = tuple(prefix + name for name, _ in _POTENTIAL)
-        for name in CONSERVED_3D:
-            hierarchy.allocate_field(
-                self.names[name], halo=HALO, split=None, conservative=True
-            )
-        for name, (_, centering) in zip(self.potential, _POTENTIAL, strict=True):
-            hierarchy.allocate_field(name, halo=HALO, split=None, centering=centering)
-        from patchwork import FluxRegister
+        # the hierarchy's fields are NumPy: patchwork exchanges halos, refluxes and
+        # restricts on the host, while the work buffers and kernels run on the
+        # active backend (cunumpy's xp)
+        with xp.use_backend("numpy"):
+            for name in CONSERVED_3D:
+                hierarchy.allocate_field(
+                    self.names[name], halo=HALO, split=None, conservative=True
+                )
+            for name, (_, centering) in zip(self.potential, _POTENTIAL, strict=True):
+                hierarchy.allocate_field(
+                    name, halo=HALO, split=None, centering=centering
+                )
+            from patchwork import FluxRegister
 
+            self.register = FluxRegister(hierarchy)
         self.periodic = tuple(hierarchy.periodic)
-        self.register = FluxRegister(hierarchy)
+        self._work: dict[tuple, dict[str, Any]] = {}
         self.time = 0.0
         self.steps = 0
         #: The period of the wave `alfven_wave` sets up (NaN otherwise).
@@ -358,7 +388,10 @@ class MHD3D:
         return np.broadcast_to(np.asarray(value, dtype=float), shape)
 
     def _face_fields(
-        self, potential: tuple[np.ndarray, ...], spacing: tuple[float, ...]
+        self,
+        potential: tuple[np.ndarray, ...],
+        spacing: tuple[float, ...],
+        out: list[np.ndarray] | None = None,
     ) -> list[np.ndarray]:
         """The field on the faces normal to each axis from the edge potential.
 
@@ -366,23 +399,40 @@ class MHD3D:
         of ``A`` around each face over its area. The arrays may carry halos (the same
         width on all of them).
         """
-        faces = []
+        module = xp.get_array_module(potential[0])
+        faces: list[np.ndarray] = out if out is not None else []
         for a in range(3):
             _, b, c = _cyclic(a)
-            faces.append(
-                np.diff(potential[c], axis=b) / spacing[b]
-                - np.diff(potential[b], axis=c) / spacing[c]
+            value = (
+                module.diff(potential[c], axis=b) / spacing[b]
+                - module.diff(potential[b], axis=c) / spacing[c]
                 + self.mean_field[a]
             )
+            if out is None:
+                faces.append(value)
+            else:
+                faces[a][...] = value
         return faces
 
     @staticmethod
-    def _cell_fields(faces: list[np.ndarray]) -> list[np.ndarray]:
+    def _cell_fields(
+        faces: list[np.ndarray], out: list[np.ndarray] | None = None
+    ) -> list[np.ndarray]:
         """The cell-centered field, the mean of the two faces of each cell along its axis."""
-        return [
-            0.5 * (_along(f, a, 0, f.shape[a] - 1) + _along(f, a, 1, f.shape[a]))
-            for a, f in enumerate(faces)
-        ]
+        module = xp.get_array_module(faces[0])
+        if out is None:
+            out = [
+                module.empty(
+                    tuple(n - (i == a) for i, n in enumerate(f.shape)),
+                    dtype=f.dtype,
+                )
+                for a, f in enumerate(faces)
+            ]
+        for a, f in enumerate(faces):
+            out[a][...] = 0.5 * (
+                _along(f, a, 0, f.shape[a] - 1) + _along(f, a, 1, f.shape[a])
+            )
+        return out
 
     def set_state(
         self,
@@ -433,8 +483,9 @@ class MHD3D:
             }
             for name, value in values.items():
                 patch.field(self.names[name]).local[...] = value
-        for name in (*self.names.values(), *self.potential):
-            hierarchy.restrict(name)
+        with xp.use_backend("numpy"):
+            for name in (*self.names.values(), *self.potential):
+                hierarchy.restrict(name)
         self.time = 0.0
         self.steps = 0
         self._ready = True
@@ -443,15 +494,48 @@ class MHD3D:
         if not self._ready:
             raise RuntimeError("set the state first (set_state)")
 
+    def _buffers(self, patch: Patch) -> dict[str, Any]:
+        """The work arrays of a patch, kept from step to step (cleared by `regrid`)."""
+        key = (patch.level, tuple(patch.box))
+        work = self._work.get(key)
+        if work is None:
+            cells = tuple(n + 2 * HALO for n in patch.shape)
+            face_shapes = []
+            for a in range(3):
+                shape = list(cells)
+                shape[a] += 1
+                face_shapes.append(tuple(shape))
+            sweep_shapes = []
+            for a in range(3):
+                _, b, c = _cyclic(a)
+                sweep_shapes.append((7, patch.shape[a] + 1, cells[b], cells[c]))
+            edge_shapes = []
+            for c in range(3):
+                _, a, b = _cyclic(c)
+                frame = (c, a, b)
+                na, nb, nc = (patch.shape[i] for i in frame[1:] + frame[:1])
+                edge_shapes.append((nc, na + 1, nb + 1))
+            with xp.use_backend(self.backend):
+                work = {
+                    "prim": xp.empty((8, *cells)),
+                    "faces": [xp.empty(shape) for shape in face_shapes],
+                    "cells": [xp.empty(cells) for _ in range(3)],
+                    "sweeps": [xp.empty(shape) for shape in sweep_shapes],
+                    "edges": [xp.empty(shape) for shape in edge_shapes],
+                }
+            self._work[key] = work
+        return work
+
     # Halos and boundaries ---------------------------------------------------#
     @profile("fluidplasma.mhd3d_halos", tags=_PROFILE_TAGS)
     def _fill_halos(self) -> None:
         """Halos from the hierarchy, then the outflow faces of the domain."""
         hierarchy = self.hierarchy
-        for name in self.names.values():
-            hierarchy.exchange_halos(name)
-        for name in self.potential:
-            hierarchy.exchange_halos(name, interpolation="quadratic")
+        with xp.use_backend("numpy"):
+            for name in self.names.values():
+                hierarchy.exchange_halos(name)
+            for name in self.potential:
+                hierarchy.exchange_halos(name, interpolation="quadratic")
         for patch in hierarchy.local_patches:
             shape = hierarchy.level_shape(patch.level)
             for axis in range(3):
@@ -480,13 +564,16 @@ class MHD3D:
         three field components (cell means of the faces).
         """
         spacing = self.hierarchy.spacing(patch.level)
+        work = self._buffers(patch)
+        module = xp.get_array_module(work["prim"])
         potential = tuple(
-            np.asarray(patch.field(name).local_with_halos) for name in self.potential
+            module.asarray(patch.field(name).local_with_halos)
+            for name in self.potential
         )
-        faces = self._face_fields(potential, spacing)
-        cells = self._cell_fields(faces)
+        faces = self._face_fields(potential, spacing, work["faces"])
+        cells = self._cell_fields(faces, work["cells"])
         rho, mx, my, mz, energy = (
-            np.asarray(patch.field(self.names[name]).local_with_halos)
+            module.asarray(patch.field(self.names[name]).local_with_halos)
             for name in CONSERVED_3D
         )
         u, v, w = mx / rho, my / rho, mz / rho
@@ -494,20 +581,34 @@ class MHD3D:
         p = (self.gamma - 1.0) * (
             energy - 0.5 * rho * (u**2 + v**2 + w**2) - 0.5 * (bx**2 + by**2 + bz**2)
         )
-        prim = np.stack((rho, u, v, w, p, bx, by, bz))
+        prim = work["prim"]
+        prim[0] = rho
+        prim[1] = u
+        prim[2] = v
+        prim[3] = w
+        prim[4] = p
+        prim[5] = bx
+        prim[6] = by
+        prim[7] = bz
         h = HALO
         block = (slice(None), *(slice(h, -h),) * 3)
         inner = prim[block]
-        if not (
-            np.all(np.isfinite(inner)) and np.all(inner[0] > 0) and np.all(inner[4] > 0)
-        ):
+        finite = module.all(module.isfinite(inner))
+        positive = module.all(inner[0] > 0) & module.all(inner[4] > 0)
+        if not bool(finite & positive):
             raise FloatingPointError(
                 f"non-positive density or pressure on the level-{patch.level} patch "
                 f"{patch.box} at t = {self.time}"
             )
         return prim, faces, cells
 
-    def _sweep(self, prim: np.ndarray, face: np.ndarray, axis: int) -> np.ndarray:
+    def _sweep(
+        self,
+        prim: np.ndarray,
+        face: np.ndarray,
+        axis: int,
+        out: np.ndarray | None = None,
+    ) -> np.ndarray:
         """HLLD fluxes through the faces normal to ``axis`` of a haloed block.
 
         In the frame ``(axis, b, c)`` of `_cyclic`: ``(7, N - 3, N_b, N_c)`` at the
@@ -515,13 +616,17 @@ class MHD3D:
         block, rows density, normal momentum, the momenta along ``b`` and ``c``,
         energy, ``B_b`` and ``B_c``.
         """
+        module = xp.get_array_module(prim)
         frame = _cyclic(axis)
         rows = [0, *(1 + a for a in frame), 4, *(5 + a for a in frame)]
         moved = prim[rows].transpose(0, *(1 + a for a in frame))
         n, nb, nc = moved.shape[1:]
-        lines = np.ascontiguousarray(moved.reshape(8, n, nb * nc))
-        normal = np.ascontiguousarray(face.transpose(frame).reshape(n + 1, nb * nc))
-        flux = np.empty((7, n - 3, nb * nc))
+        lines = module.ascontiguousarray(moved.reshape(8, n, nb * nc))
+        normal = module.ascontiguousarray(face.transpose(frame).reshape(n + 1, nb * nc))
+        if out is None:
+            flux = module.empty((7, n - 3, nb * nc), dtype=prim.dtype)
+        else:
+            flux = out.reshape(7, n - 3, nb * nc)
         code = LIMITER_CODES.index(self.limiter)
         mhd_sweep(lines, normal, 0, code, self.gamma, flux)
         return flux.reshape(7, n - 3, nb, nc)
@@ -538,23 +643,25 @@ class MHD3D:
         flux of ``B_b`` is ``-E_c``, the ``b``-sweep's flux of ``B_a`` is ``+E_c``; the
         ``ct_contact`` kernel averages them on each plane normal to ``c``.
         """
+        module = xp.get_array_module(prim)
         h = HALO
+        work = self._buffers(patch)
         fields = []
         for c in range(3):
             _, a, b = _cyclic(c)
             # E_c in the cells, in the frame (c, a, b)
             cell = prim[5 + a] * prim[1 + b] - prim[5 + b] * prim[1 + a]
             frame = (c, a, b)
-            cell = np.ascontiguousarray(cell.transpose(frame))
+            cell = module.ascontiguousarray(cell.transpose(frame))
             # the a-sweep (frame (a, b, c)) to (c, row, a, b); the b-sweep (frame (b, c, a))
-            fa = np.ascontiguousarray(sweeps[a][[0, 5]].transpose(3, 0, 1, 2))
-            fb = np.ascontiguousarray(sweeps[b][[0, 6]].transpose(2, 0, 3, 1))
+            fa = module.ascontiguousarray(sweeps[a][[0, 5]].transpose(3, 0, 1, 2))
+            fb = module.ascontiguousarray(sweeps[b][[0, 6]].transpose(2, 0, 3, 1))
             na, nb, nc = (patch.shape[i] for i in frame[1:] + frame[:1])
-            out = np.empty((nc, na + 1, nb + 1))
+            out = work["edges"][c]
             for k in range(nc):
                 kc = h + k
                 ct_contact(fa[kc, 1], fb[kc, 1], fa[kc, 0], fb[kc, 0], cell[kc], out[k])
-            fields.append(out.transpose(np.argsort(frame)))
+            fields.append(out.transpose(_physical_order(frame)))
         return fields
 
     def _resistive(
@@ -572,6 +679,7 @@ class MHD3D:
         mean of the four faces around it. ``fluxes`` are the energy fluxes of the
         block faces, in the physical order of the axes.
         """
+        module = xp.get_array_module(edges[0])
         h = HALO
         eta = self.resistivity
         spacing = self.hierarchy.spacing(patch.level)
@@ -581,7 +689,7 @@ class MHD3D:
             _, a, b = _cyclic(c)
             parts = []
             for axis, field, sign in ((a, faces[b], 1.0), (b, faces[a], -1.0)):
-                derivative = np.diff(field, axis=axis) / spacing[axis]
+                derivative = module.diff(field, axis=axis) / spacing[axis]
                 index = [slice(h, h + shape[i]) for i in range(3)]
                 index[a] = slice(h, h + shape[a] + 1)
                 index[b] = slice(h, h + shape[b] + 1)
@@ -611,7 +719,8 @@ class MHD3D:
         electric field on the block's x-, y- and z-edges.
         """
         prim, faces, _ = self._primitive(patch)
-        sweeps = [self._sweep(prim, faces[s], s) for s in range(3)]
+        work = self._buffers(patch)
+        sweeps = [self._sweep(prim, faces[s], s, work["sweeps"][s]) for s in range(3)]
         edges = self._edge_field(prim, sweeps, patch)
         h = HALO
         shape = patch.shape
@@ -620,16 +729,20 @@ class MHD3D:
             frame = _cyclic(s)
             block = sweeps[s][
                 :, :, h : h + shape[frame[1]], h : h + shape[frame[2]]
-            ].transpose(0, *(1 + i for i in np.argsort(frame)))
+            ].transpose(0, *(1 + i for i in _physical_order(frame)))
             fluxes["density"].append(block[0])
             for row, axis in zip((1, 2, 3), frame, strict=True):
                 fluxes[("momentum_x", "momentum_y", "momentum_z")[axis]].append(
                     block[row]
                 )
-            fluxes["energy"].append(np.array(block[4]))
+            fluxes["energy"].append(block[4].copy())
         if self.resistivity:
             self._resistive(faces, patch, edges, fluxes["energy"])
-        return fluxes, edges
+        host_fluxes = {
+            name: [_host(array) for array in axes] for name, axes in fluxes.items()
+        }
+        host_edges = [_host(edge) for edge in edges]
+        return host_fluxes, host_edges
 
     def _advance(self, dt: float, scale: float) -> None:
         """One forward-Euler stage of every patch, recorded with ``scale``."""
@@ -642,20 +755,20 @@ class MHD3D:
         sources = {}
         if any(g):
             for patch in hierarchy.local_patches:
-                rho = np.array(patch.field(self.names["density"]).local)
+                rho = patch.field(self.names["density"]).local.copy()
                 momentum = [
-                    np.asarray(patch.field(self.names[f"momentum_{a}"]).local)
-                    for a in "xyz"
+                    patch.field(self.names[f"momentum_{a}"]).local for a in "xyz"
                 ]
-                work = sum(m * ga for m, ga in zip(momentum, g, strict=True))
-                sources[id(patch)] = (rho, np.array(work))
-        for name in CONSERVED_3D:
-            self.register.update(
-                self.names[name],
-                lambda patch, name=name: tuple(results[id(patch)][0][name]),
-                dt,
-                scale=scale,
-            )
+                work = momentum[0] * g[0] + momentum[1] * g[1] + momentum[2] * g[2]
+                sources[id(patch)] = (rho, work)
+        with xp.use_backend("numpy"):
+            for name in CONSERVED_3D:
+                self.register.update(
+                    self.names[name],
+                    lambda patch, name=name: tuple(results[id(patch)][0][name]),
+                    dt,
+                    scale=scale,
+                )
         for patch in hierarchy.local_patches:
             edges = results[id(patch)][1]
             for name, field in zip(self.potential, edges, strict=True):
@@ -680,16 +793,19 @@ class MHD3D:
         """
         self._check_ready()
         hierarchy = self.hierarchy
-        smallest = np.inf
+        smallest = float("inf")
         for patch in hierarchy.local_patches:
             spacing = hierarchy.spacing(patch.level)
+            work = self._buffers(patch)
+            module = xp.get_array_module(work["prim"])
             potential = tuple(
-                np.asarray(patch.field(name).local) for name in self.potential
+                module.asarray(patch.field(name).local) for name in self.potential
             )
             bx, by, bz = self._cell_fields(self._face_fields(potential, spacing))
             field = (bx, by, bz)
             rho, *momentum, energy = (
-                np.asarray(patch.field(self.names[name]).local) for name in CONSERVED_3D
+                module.asarray(patch.field(self.names[name]).local)
+                for name in CONSERVED_3D
             )
             velocity = [m / rho for m in momentum]
             p = (self.gamma - 1.0) * (
@@ -699,7 +815,7 @@ class MHD3D:
             )
             rate = sum(
                 (
-                    np.abs(velocity[a])
+                    module.abs(velocity[a])
                     + _fast_speed(
                         rho,
                         p,
@@ -712,7 +828,7 @@ class MHD3D:
                 / spacing[a]
                 for a in range(3)
             )
-            smallest = min(smallest, 1.0 / float(np.max(rate)))
+            smallest = min(smallest, 1.0 / float(module.max(rate)))
             if self.resistivity:
                 smallest = min(
                     smallest,
@@ -731,23 +847,25 @@ class MHD3D:
         hierarchy = self.hierarchy
         names = [*self.names.values(), *self.potential]
         start = {
-            (id(patch), name): np.array(patch.field(name).local)
+            (id(patch), name): patch.field(name).local.copy()
             for patch in hierarchy.local_patches
             for name in names
         }
         self._advance(dt, 0.5 * dt)
-        for name in self.potential:
-            hierarchy.restrict(name)
+        with xp.use_backend("numpy"):
+            for name in self.potential:
+                hierarchy.restrict(name)
         self._advance(dt, 0.5 * dt)
         for patch in hierarchy.local_patches:
             for name in names:
                 array = patch.field(name).local
                 array += start[id(patch), name]
                 array *= 0.5
-        for name in self.names.values():
-            self.register.reflux(name)
-        for name in self.potential:
-            hierarchy.restrict(name)
+        with xp.use_backend("numpy"):
+            for name in self.names.values():
+                self.register.reflux(name)
+            for name in self.potential:
+                hierarchy.restrict(name)
         self.time += dt
         self.steps += 1
         return dt
@@ -756,7 +874,7 @@ class MHD3D:
     def run(self, duration: float, *, max_steps: int = 1_000_000) -> int:
         """Advance by ``duration`` (the last step shortened to land on it); return the steps."""
         self._check_ready()
-        if not np.isfinite(duration) or duration < 0.0:
+        if not math.isfinite(duration) or duration < 0.0:
             raise ValueError("duration must be a finite, non-negative time")
         end = self.time + duration
         taken = 0
@@ -787,6 +905,7 @@ class MHD3D:
                 continue
             spacing = hierarchy.spacing(patch.level)
             _, _, cells = self._primitive(patch)
+            cells = [_host(cell) for cell in cells]
             square = 0.0
             for c in range(3):
                 _, a, b = _cyclic(c)
@@ -808,16 +927,21 @@ class MHD3D:
         self._check_ready()
         from patchwork import FluxRegister
 
-        hierarchy = self.hierarchy.regrid(tags, **options)
-        for name in self.potential:
-            hierarchy.restrict(name)
-        self.hierarchy = hierarchy
-        self.register = FluxRegister(hierarchy)
+        with xp.use_backend("numpy"):
+            hierarchy = self.hierarchy.regrid(tags, **options)
+            for name in self.potential:
+                hierarchy.restrict(name)
+            self.hierarchy = hierarchy
+            self._work = {}
+            self.register = FluxRegister(hierarchy)
 
     # Diagnostics ---------------------------------------------------------------#
     def _own_faces(self, patch: Patch) -> list[np.ndarray]:
         """The face fields of a patch's own faces (gathered, collective over its ranks)."""
-        potential = tuple(self.hierarchy.gather(patch, name) for name in self.potential)
+        with xp.use_backend("numpy"):
+            potential = tuple(
+                self.hierarchy.gather(patch, name) for name in self.potential
+            )
         return self._face_fields(potential, self.hierarchy.spacing(patch.level))
 
     def divergence(self) -> float:
@@ -908,9 +1032,10 @@ class MHD3D:
     def totals(self) -> dict[str, float]:
         """Integrals of the conserved fields over the domain, from the finest cells."""
         self._check_ready()
-        return {
-            name: self.hierarchy.integral(self.names[name]) for name in CONSERVED_3D
-        }
+        with xp.use_backend("numpy"):
+            return {
+                name: self.hierarchy.integral(self.names[name]) for name in CONSERVED_3D
+            }
 
     def dataset(self, level: int = 0) -> xr.Dataset:
         """The primitive variables of ``level`` as a dataset over its cell centres.
@@ -928,13 +1053,14 @@ class MHD3D:
         ]
         names = (*CONSERVED_3D, "bx", "by", "bz")
         fields = {name: np.full(shape, np.nan) for name in names}
-        for patch in hierarchy.patches_at_level(level):
-            index = tuple(slice(lo, hi) for lo, hi in patch.box)
-            for name in CONSERVED_3D:
-                fields[name][index] = hierarchy.gather(patch, self.names[name])
-            cells = self._cell_fields(self._own_faces(patch))
-            for name, value in zip(("bx", "by", "bz"), cells, strict=True):
-                fields[name][index] = value
+        with xp.use_backend("numpy"):
+            for patch in hierarchy.patches_at_level(level):
+                index = tuple(slice(lo, hi) for lo, hi in patch.box)
+                for name in CONSERVED_3D:
+                    fields[name][index] = hierarchy.gather(patch, self.names[name])
+                cells = self._cell_fields(self._own_faces(patch))
+                for name, value in zip(("bx", "by", "bz"), cells, strict=True):
+                    fields[name][index] = value
         rho = fields["density"]
         u, v, w = (fields[f"momentum_{a}"] / rho for a in "xyz")
         b2 = fields["bx"] ** 2 + fields["by"] ** 2 + fields["bz"] ** 2

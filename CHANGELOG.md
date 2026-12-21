@@ -60,6 +60,13 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the ``k_z -> 0`` limit, the cold-fluid MTSI quartic, the drift-driven ion-acoustic
   limit at large ``k_z`` and the ECDI bands of a Hall thruster. `plasma_dispersion_function`
   now uses four terms of its asymptotic series beyond ``|zeta| = 30``.
+- `MHD3D(..., backend="cupy")`: the per-patch work buffers, the `mhd_sweep` and
+  `ct_contact` kernels and the stable-step reduction on the GPU, through cunumpy's
+  dispatch. The fields stay NumPy because patchwork exchanges their halos, refluxes and
+  restricts them on the host, so each patch is copied in and its fluxes and edge fields
+  out per stage. The 3D Orszag–Tang vortex agrees with the host and with `MHD2D` to
+  1e-11, and with `div B` at round-off, also on refined patches, regrids, resistive and
+  gravitational runs; by default the backend is the active cunumpy one.
 - `MHD2D(..., backend="cupy")`: the per-patch work buffers, the seven kernels and the
   stable-step reduction on the GPU, through cunumpy's dispatch. The fields stay NumPy
   because patchwork exchanges their halos, refluxes and restricts them on the host, so each
