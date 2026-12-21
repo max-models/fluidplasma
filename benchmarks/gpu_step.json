@@ -15,9 +15,9 @@
    "grid": "256x256",
    "steps": 3,
    "repeats": 3,
-   "host_ms_per_step": 36.643605989714466,
-   "device_ms_per_step": 10.969776330360522,
-   "speedup": 3.3404150537051263,
+   "host_ms_per_step": 37.43712567181016,
+   "device_ms_per_step": 12.418327348617217,
+   "speedup": 3.014667323613336,
    "max_relative_difference": 2.6645352591003757e-15
   },
   {
@@ -25,9 +25,9 @@
    "grid": "512x512",
    "steps": 2,
    "repeats": 3,
-   "host_ms_per_step": 162.75720900739543,
-   "device_ms_per_step": 44.98807599884458,
-   "speedup": 3.617785499686083,
+   "host_ms_per_step": 191.31507200654596,
+   "device_ms_per_step": 46.94580601062626,
+   "speedup": 4.075232449161518,
    "max_relative_difference": 3.552713678800501e-15
   },
   {
@@ -35,9 +35,9 @@
    "grid": "48x48x8",
    "steps": 3,
    "repeats": 3,
-   "host_ms_per_step": 31.107435992453247,
-   "device_ms_per_step": 22.595085999152314,
-   "speedup": 1.3767345693492952,
+   "host_ms_per_step": 34.17024767259136,
+   "device_ms_per_step": 26.36106366602083,
+   "speedup": 1.2962393363753564,
    "max_relative_difference": 4.416355551304079e-16
   },
   {
@@ -45,9 +45,9 @@
    "grid": "64x64x4",
    "steps": 3,
    "repeats": 3,
-   "host_ms_per_step": 37.05365631806975,
-   "device_ms_per_step": 24.201264333290357,
-   "speedup": 1.5310628324116158,
+   "host_ms_per_step": 40.026271676955126,
+   "device_ms_per_step": 32.489542674738914,
+   "speedup": 1.2319739947609705,
    "max_relative_difference": 5.525879591881877e-16
   },
   {
@@ -55,9 +55,9 @@
    "grid": "256x128",
    "steps": 3,
    "repeats": 3,
-   "host_ms_per_step": 94.46347467989351,
-   "device_ms_per_step": 55.66906032618135,
-   "speedup": 1.6968756815079022,
+   "host_ms_per_step": 128.03934599893788,
+   "device_ms_per_step": 73.20497400360182,
+   "speedup": 1.7490525437880506,
    "max_relative_difference": 1.7940533378345747e-15,
    "gas_steps_per_advance": 6.0,
    "device_gas_steps_per_advance": 6.0
@@ -67,9 +67,9 @@
    "grid": "256x128",
    "steps": 3,
    "repeats": 3,
-   "host_ms_per_step": 658.4604423454342,
-   "device_ms_per_step": 576.5192386655448,
-   "speedup": 1.1421309094030527,
+   "host_ms_per_step": 803.8705909857526,
+   "device_ms_per_step": 670.7128303241916,
+   "speedup": 1.1985317033479124,
    "max_relative_difference": 8.767983735634711e-13,
    "gas_steps_per_advance": 6.0,
    "device_gas_steps_per_advance": 6.0
