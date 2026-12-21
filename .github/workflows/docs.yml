@@ -31,6 +31,7 @@ jobs:
         getting-started/installation/index.html
         getting-started/live-demo/index.html
         tutorials/index.html
+        tutorials/setup/index.html
         tutorials/gas-coupling/index.html
         tutorials/fluid-1d/index.html
         tutorials/rf-driver/index.html
