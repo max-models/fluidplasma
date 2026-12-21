@@ -1,0 +1,78 @@
+{
+ "meta": {
+  "date": "2026-12-21",
+  "machine": "x86_64",
+  "gpu": "NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU",
+  "cuda": 13020,
+  "numpy": "2.5.3",
+  "cupy": "14.2.0",
+  "steps": 3,
+  "repeats": 3
+ },
+ "results": [
+  {
+   "case": "MHD2D Orszag\u2013Tang",
+   "grid": "256x256",
+   "steps": 3,
+   "repeats": 3,
+   "host_ms_per_step": 36.643605989714466,
+   "device_ms_per_step": 10.969776330360522,
+   "speedup": 3.3404150537051263,
+   "max_relative_difference": 2.6645352591003757e-15
+  },
+  {
+   "case": "MHD2D Orszag\u2013Tang",
+   "grid": "512x512",
+   "steps": 2,
+   "repeats": 3,
+   "host_ms_per_step": 162.75720900739543,
+   "device_ms_per_step": 44.98807599884458,
+   "speedup": 3.617785499686083,
+   "max_relative_difference": 3.552713678800501e-15
+  },
+  {
+   "case": "MHD3D Orszag\u2013Tang",
+   "grid": "48x48x8",
+   "steps": 3,
+   "repeats": 3,
+   "host_ms_per_step": 31.107435992453247,
+   "device_ms_per_step": 22.595085999152314,
+   "speedup": 1.3767345693492952,
+   "max_relative_difference": 4.416355551304079e-16
+  },
+  {
+   "case": "MHD3D Orszag\u2013Tang",
+   "grid": "64x64x4",
+   "steps": 3,
+   "repeats": 3,
+   "host_ms_per_step": 37.05365631806975,
+   "device_ms_per_step": 24.201264333290357,
+   "speedup": 1.5310628324116158,
+   "max_relative_difference": 5.525879591881877e-16
+  },
+  {
+   "case": "GasWindow diffusion=False",
+   "grid": "256x128",
+   "steps": 3,
+   "repeats": 3,
+   "host_ms_per_step": 94.46347467989351,
+   "device_ms_per_step": 55.66906032618135,
+   "speedup": 1.6968756815079022,
+   "max_relative_difference": 1.7940533378345747e-15,
+   "gas_steps_per_advance": 6.0,
+   "device_gas_steps_per_advance": 6.0
+  },
+  {
+   "case": "GasWindow diffusion=True",
+   "grid": "256x128",
+   "steps": 3,
+   "repeats": 3,
+   "host_ms_per_step": 658.4604423454342,
+   "device_ms_per_step": 576.5192386655448,
+   "speedup": 1.1421309094030527,
+   "max_relative_difference": 8.767983735634711e-13,
+   "gas_steps_per_advance": 6.0,
+   "device_gas_steps_per_advance": 6.0
+  }
+ ]
+}
