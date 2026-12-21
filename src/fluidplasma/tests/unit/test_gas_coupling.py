@@ -192,3 +192,48 @@ def test_a_uniform_gas_without_a_plasma_stays_uniform():
     number = window.number_density()
     assert number.shape == (12, 4)
     assert np.ptp(number) <= 1e-12 * number.mean()
+
+
+@pytest.mark.parametrize("ny", [None, 4])
+def test_a_gas_window_on_the_gpu_matches_the_host(ny):
+    pytest.importorskip("cupy")
+    host = GasWindow(gas(ny=ny, diffusion=0.3), ion_friction_rate=1e-15)
+    device = GasWindow(
+        gas(ny=ny, diffusion=0.3, backend="cupy"), ion_friction_rate=1e-15
+    )
+    sink = np.linspace(0.0, 2e21, 12)
+    if ny is not None:
+        sink = np.broadcast_to(sink[:, None], (12, ny)).copy()
+    velocity = np.full((12, ny or 1), 1e3)
+    density = np.full((12, ny or 1), 1e16)
+    for _ in range(2):
+        reference = host.advance(
+            1.5e-7,
+            sinks={"gas": sink},
+            target_flux={"gas": 3e19, "metal": 1e19},
+            ion_density=density,
+            ion_velocity=(velocity, 0.0 * velocity),
+        )
+        result = device.advance(
+            1.5e-7,
+            sinks={"gas": sink},
+            target_flux={"gas": 3e19, "metal": 1e19},
+            ion_density=density,
+            ion_velocity=(velocity, 0.0 * velocity),
+        )
+    for name in ("gas_number", "metal_number", "temperature", "u"):
+        expected = getattr(reference, name)
+        obtained = getattr(result, name)
+        assert isinstance(obtained, np.ndarray)
+        np.testing.assert_allclose(
+            obtained,
+            expected,
+            rtol=1e-12,
+            atol=1e-12 * np.max(np.abs(expected)),
+        )
+    np.testing.assert_allclose(
+        device.number_density(),
+        host.number_density(),
+        rtol=1e-12,
+        atol=1e-12 * np.max(np.abs(host.number_density())),
+    )

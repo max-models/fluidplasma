@@ -142,7 +142,7 @@ same with the `mhd_sweep` and `ct_contact` kernels and the 3D edge slicing; `Gas
 `gas_sweep` to the device while the implicit diffusion stays on the host
 (`patchwork.CellOperator`). `backend="cupy"` selects the device for `MHD2D`, `MHD3D` and
 `GasDynamics`; the default is the active cunumpy backend (NumPy), so host runs are
-unchanged.
+unchanged. See the `Running on the GPU` tutorial and `benchmarks/gpu_step.py`.
 
 MPI. Only the patchwork-based models: parallel over patches (a patch is never split);
 reductions (stable step, totals) use `hierarchy.comm.allreduce` with `maybempi.MPI`,
@@ -183,14 +183,16 @@ from these cards.
   Run `pytest` (testpaths = src); coverage omits tests and `*_pyccel.py`.
 - examples/: standalone scripts; the first docstring line is the page title.
   `docs/tools/examples.py` runs each and builds a "Full examples" page with its figures.
-- tutorials/: notebooks converted by starlight-notebooks (`make docs-notebooks`).
+- tutorials/: notebooks converted by starlight-notebooks (`make docs-notebooks`),
+  including `gpu.ipynb` on running the patch models on a CUDA device.
 - docs/: Starlight site via `@max-models/maxpages` (`docs/astro.config.mjs`):
   getting-started, numerics/index.mdx (overview; per-module pages generated from the method
   cards with labels in astro.config.mjs), development notes (field-3d.md), the API reference,
   and a Pyodide live demo (docs/src/components/fluidplasma_demo.py, checked by
   .github/workflows/pyodide.yml).
-- benchmarks/: scripts that time or verify (GasDynamics step, 3D field against NGSolve
-  references) with their stored JSON output; not part of the test suite.
+- benchmarks/: scripts that time or verify (GasDynamics step, GPU step of MHD2D/MHD3D and
+  the gas window, 3D field against NGSolve references) with their stored JSON output; not
+  part of the test suite.
 - CI (.github/workflows): pytest, static analysis, docs, pyodide, release.
 
 ## Conventions and gotchas

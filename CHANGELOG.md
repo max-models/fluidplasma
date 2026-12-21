@@ -60,6 +60,10 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the ``k_z -> 0`` limit, the cold-fluid MTSI quartic, the drift-driven ion-acoustic
   limit at large ``k_z`` and the ECDI bands of a Hall thruster. `plasma_dispersion_function`
   now uses four terms of its asymptotic series beyond ``|zeta| = 30``.
+- `benchmarks/gpu_step.py` and the `Running on the GPU` tutorial: end-to-end host and
+  device step times for the 2D and 3D Orszag–Tang vortex and the gas window (with and
+  without diffusion), with the final states compared, and a guide to what runs on the
+  device and what stays on the host.
 - `MHD3D(..., backend="cupy")`: the per-patch work buffers, the `mhd_sweep` and
   `ct_contact` kernels and the stable-step reduction on the GPU, through cunumpy's
   dispatch. The fields stay NumPy because patchwork exchanges their halos, refluxes and
