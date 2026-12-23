@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -1202,6 +1202,7 @@ dev = [
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "methodcard", extra = ["symbolic"] },
+    { name = "mpiarray" },
     { name = "nbclient" },
     { name = "nbformat" },
     { name = "patchwork-amr" },
@@ -1224,6 +1225,7 @@ docs = [
     { name = "kaleido" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "mpiarray" },
     { name = "nbclient" },
     { name = "nbformat" },
     { name = "patchwork-amr" },
@@ -1234,6 +1236,7 @@ pyccel = [
     { name = "pyccel" },
 ]
 spatial = [
+    { name = "mpiarray" },
     { name = "patchwork-amr" },
     { name = "simgeometry" },
 ]
@@ -1241,6 +1244,7 @@ test = [
     { name = "astropy", version = "6.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "astropy", version = "8.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "methodcard", extra = ["symbolic"] },
+    { name = "mpiarray" },
     { name = "patchwork-amr" },
     { name = "pyccel" },
     { name = "pytest" },
@@ -1263,6 +1267,9 @@ requires-dist = [
     { name = "matplotlib", marker = "extra == 'docs'", specifier = ">=3.10.9" },
     { name = "methodcard", git = "https://github.com/max-models/methodcard?branch=devel" },
     { name = "methodcard", extras = ["symbolic"], marker = "extra == 'test'", git = "https://github.com/max-models/methodcard?branch=devel" },
+    { name = "mpiarray", marker = "extra == 'docs'", git = "https://github.com/max-models/mpiarray?branch=devel" },
+    { name = "mpiarray", marker = "extra == 'spatial'", git = "https://github.com/max-models/mpiarray?branch=devel" },
+    { name = "mpiarray", marker = "extra == 'test'", git = "https://github.com/max-models/mpiarray?branch=devel" },
     { name = "nbclient", marker = "extra == 'docs'", specifier = ">=0.11" },
     { name = "nbformat", marker = "extra == 'docs'", specifier = ">=5.11.1" },
     { name = "numpy" },
@@ -2633,10 +2640,11 @@ wheels = [
 [[package]]
 name = "mpiarray"
 version = "0.2.1"
-source = { git = "https://github.com/max-models/mpiarray?branch=devel#85bb03a73659db24bdb479e1f0c1b72655e870b6" }
+source = { git = "https://github.com/max-models/mpiarray?branch=devel#b10c5c3a1169cdda6952d42465884bda0105bc89" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
+    { name = "methodcard" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -2646,7 +2654,7 @@ dependencies = [
 [[package]]
 name = "mpifield"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/mpifield?branch=devel#f1b7b8250bbb3951aba9a20eb27bba762b66d0d2" }
+source = { git = "https://github.com/max-models/mpifield?branch=devel#41dcf081a6e0e17927a826011676d90e7c357f1a" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
@@ -2660,7 +2668,6 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "scope-profiler" },
-    { name = "simgeometry" },
     { name = "xarray", version = "2025.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "xarray", version = "2026.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
@@ -3278,7 +3285,7 @@ wheels = [
 [[package]]
 name = "patchwork-amr"
 version = "0.2.0"
-source = { git = "https://github.com/max-models/patchwork?branch=devel#965feefb6a7bfbc3c97dec75c9e59327dc8fdc2c" }
+source = { git = "https://github.com/max-models/patchwork?branch=devel#f5ab05c04a3bd551b042d3cc1dd170f76c686166" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
@@ -3292,6 +3299,7 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "scope-profiler" },
+    { name = "threadpoolctl" },
 ]
 
 [[package]]
@@ -4667,8 +4675,8 @@ wheels = [
 
 [[package]]
 name = "scope-profiler"
-version = "0.7.5"
-source = { git = "https://github.com/max-models/scope-profiler?branch=devel#2abb4ca4fe74166be554d30c3b78af8041f930ae" }
+version = "0.9.0"
+source = { git = "https://github.com/max-models/scope-profiler?branch=devel#893f73c1200828b992d81ba231f76c540b49a6e2" }
 dependencies = [
     { name = "h5py" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -4690,7 +4698,7 @@ wheels = [
 [[package]]
 name = "simgeometry"
 version = "0.2.1"
-source = { git = "https://github.com/max-models/simgeometry?branch=devel#f0fe2405018b50bc0c0f8f8a5618806cfee4d1cf" }
+source = { git = "https://github.com/max-models/simgeometry?branch=devel#21e847358042afb43d621d85b4761b4566ff81dd" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },

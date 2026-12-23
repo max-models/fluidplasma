@@ -15,6 +15,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sputter wind functions moved from `magnetron` to `fluidplasma.sputter_wind`.
 - The `datasets` helpers (`variable`, `stack`) moved to `plasmacoll.datasets`.
 - The units helpers now come from the plasma-params package (`plasma_params.units`).
+- The cut cells build their grids with `mpiarray.grid.Grid`, which moved there from simgeometry;
+  mpiarray joins the `spatial` extra.
 
 ### Added
 
