@@ -318,7 +318,7 @@ class PatchEdgeGrid:
         inside, the trace of the surface in every face and its projection. An edge or
         face on the side of two patches of a level takes either's (the same) value.
         """
-        import simgeometry as sg
+        from mpiarray.grid import Grid
 
         hierarchy = self.hierarchy
         ratio = int(hierarchy.refinement_ratio)
@@ -332,7 +332,7 @@ class PatchEdgeGrid:
             lo = np.array([int(b[0]) for b in patch.box])
             cells = tuple(int(b[1] - b[0]) for b in patch.box)
             bounds = patch.physical_bounds(hierarchy)
-            grid = sg.Grid(
+            grid = Grid(
                 3,
                 tuple(float(b[0]) for b in bounds),
                 tuple(float(b[1]) for b in bounds),

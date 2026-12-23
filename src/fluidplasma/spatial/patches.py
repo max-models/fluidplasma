@@ -180,6 +180,7 @@ class PatchGrid:
             component=self._component,
             faces=self._face_conditions(),
             mean="arithmetic",
+            coarse_fine="symmetric",  # the power balance holds to round-off
             cells=self.cells,
             factorize=False,
         )
@@ -466,6 +467,7 @@ class PatchGrid:
             faces=self._face_conditions(),
             embedded=bodies,
             mean="arithmetic",
+            coarse_fine="symmetric",  # the power balance holds to round-off
             cells=self.cells,
             factorize=False,
         )

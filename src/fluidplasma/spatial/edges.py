@@ -352,9 +352,9 @@ class EdgeGrid:
         edge's length and every face's area inside, the trace of the surface in every
         face and its projection (`fluidplasma.spatial.cutcell`).
         """
-        import simgeometry as sg
+        from mpiarray.grid import Grid
 
-        grid = sg.Grid(
+        grid = Grid(
             3,
             tuple(self.lower),
             tuple(self.upper),
