@@ -414,6 +414,7 @@ class IonizationFront1D:
             diffusion=VACUUM_PERMITTIVITY,
             reaction=0.0,
             faces={},
+            coarse_fine="symmetric",
             factorize=False,
         )
         self._laplace = operator.stiffness.toarray() / self.cells.volumes[:, None]
