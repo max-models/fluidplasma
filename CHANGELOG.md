@@ -24,12 +24,18 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `MHD3D` refuses a periodic axis of one base cell: the halo is two cells wide and was half empty,
+  so runs with refined patches lost mass and energy.
 - `harris_sheets` returns a periodic potential. The tails of wide sheets and of their seed differed
   between the two sides of the box, so runs lost mass and energy (1e-6 of it in 40 steps for a
-  sheet of 0.08 in a box of 2).
+  sheet of 0.08 in a box of 2). The nodes on both sides of the box now agree to the last bit in any box.
 
 ### Added
 
+- `harris_sheets_3d` and `sheet_diagnostics_3d` (`fluidplasma.mhd3d`): two Harris sheets with
+  oblique modes for `MHD3D`, whose mean field is the guide field, and the energy of each mode in
+  B_y; `MHD3D.leaf_values`; `examples/plasmoid_reconnection.py --three-d` compares an oblique mode
+  on patches with the uniform mesh.
 - `examples/plasmoid_reconnection.py --plasmoids`: several islands at S = 2e4 on regridded patches
   against the uniform mesh; the example also prints the drift of the energy, div B and the time
   per cell.

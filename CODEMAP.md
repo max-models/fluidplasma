@@ -74,7 +74,7 @@ rules/                 GitHub branch-protection rulesets for devel and main (JSO
 | `GasWindow` | gas_coupling.py | GasDynamics over a window with a plasma model's averages (sinks, target fluxes, ion friction) | `advance`, `number_density`, `temperature`, `atoms` |
 | `GasCoupledDriftFluid` | gas_coupling.py | plasma and gas advanced alternately over windows (through `GasWindow`) | `run`, `advance`, `with_gas` |
 | `MHD2D`, `harris_sheets` | mhd.py | 2.5D MHD on patches, SSP-RK2, HLLD, constrained transport | `orszag_tang`, `rotor`, `blast_wave`, `set_state`, `step`, `run`, `current_tags`, `regrid`, `divergence`, `dataset` |
-| `MHD3D` | mhd3d.py | 3D MHD on patches, edge vector potential | same as MHD2D (fewer test problems) |
+| `MHD3D`, `harris_sheets_3d`, `sheet_diagnostics_3d` | mhd3d.py | 3D MHD on patches, edge vector potential; two Harris sheets with oblique modes, their reconnected flux and mode energies | same as MHD2D (fewer test problems), `leaf_values` |
 | `LocalDispersion`, `Plasma`, `ColdIons`, `KineticIons` | dispersion/__init__.py | local roots of the gradient-drift instability | `roots`, `scan`; `scan_profile` |
 | `CyclotronDispersion`, `DriftPlasma` | dispersion/cyclotron.py | kinetic ECDI / MTSI roots of a uniform drifting plasma | `solve`, `roots`, `scan`, `spectrum`, `fastest_mode` |
 | `NonlocalDispersion`, `Equilibrium`, `Eigenmodes` | dispersion/eigenmodes.py | nonlocal eigenvalue problem in omega per k_y | `solve`, `scan`; `Equilibrium.boeuf`, `from_profiles` |
@@ -167,7 +167,7 @@ from these cards.
 - Spoke diagnostics (mode number, phase velocity) -> driftfluid2d.py (`spoke_report`, `fit_mode`, `mode_amplitudes`).
 - Linear gradient-drift theory -> dispersion/__init__.py (local), dispersion/eigenmodes.py (nonlocal), cold-ion roots in driftfluid2d.py.
 - ECDI / MTSI (cyclotron drift, modified two-stream) -> dispersion/cyclotron.py; the quasilinear nu_ano from it -> quasilinear.py.
-- MHD test problems / refinement criterion -> mhd.py (`orszag_tang`, `rotor`, `harris_sheets`, `current_tags`), mhd3d.py.
+- MHD test problems / refinement criterion -> mhd.py (`orszag_tang`, `rotor`, `harris_sheets`, `current_tags`), mhd3d.py (`harris_sheets_3d`).
 - Add a compiled kernel -> new folder under src/fluidplasma/kernels/ with `<name>_pyccel.py`, `<name>_numpy.py`, `__init__.py` copying an existing one.
 - Inductive field (2D, r-z, viscous electrons) -> spatial/inductive.py; geometry/metric -> spatial/grid.py, spatial/patches.py.
 - RF driver plasma fluid -> spatial/fluid.py; neutral gas of the driver -> spatial/neutrals.py; field-plasma loop -> spatial/coupling.py.

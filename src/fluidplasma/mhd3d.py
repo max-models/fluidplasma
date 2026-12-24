@@ -60,7 +60,8 @@ are not split between ranks (place patches with ``placement="morton"`` or
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
 import cunumpy as xp
@@ -76,16 +77,18 @@ from fluidplasma.kernels.ct_contact import kernel as ct_contact
 from fluidplasma.kernels.mhd_sweep import kernel as mhd_sweep
 from fluidplasma.mhd import (
     HALO,
+    _HarrisProfile,
     _host,
     _match_periodic_sides,
     _outflow_cells,
     _outflow_nodes,
+    _wrapped,
 )
 
 if TYPE_CHECKING:
     from patchwork import AMRHierarchy, Patch
 
-__all__ = ["CONSERVED_3D", "MHD3D"]
+__all__ = ["CONSERVED_3D", "MHD3D", "harris_sheets_3d", "sheet_diagnostics_3d"]
 
 #: The cell-centered conserved fields of `MHD3D`, in this order.
 CONSERVED_3D = ("density", "momentum_x", "momentum_y", "momentum_z", "energy")
@@ -184,7 +187,8 @@ class MHD3D:
 
     Args:
         hierarchy: The 3D Cartesian hierarchy the fields live on. Its periodic axes
-            are periodic; the faces of the others are outflow faces.
+            are periodic, of at least two base cells; the faces of the others are outflow
+            faces.
         gamma: The adiabatic index.
         mean_field: The uniform field ``(B0x, B0y, B0z)`` added to the curl of the
             vector potential.
@@ -223,6 +227,13 @@ class MHD3D:
             raise NotImplementedError(
                 "MHD3D is Cartesian on uniform levels: no graded axes"
             )
+        for axis, cells in enumerate(hierarchy.level_shape(0)):
+            # the halo exchange wraps a periodic axis once
+            if hierarchy.periodic[axis] and cells < HALO:
+                raise ValueError(
+                    f"MHD3D needs at least {HALO} base cells along a periodic axis, got "
+                    f"{cells} along {'xyz'[axis]}"
+                )
         if limiter not in LIMITERS:
             raise ValueError(f"limiter is one of {sorted(LIMITERS)}")
         if not 0.0 < cfl <= 1.0:
@@ -907,6 +918,19 @@ class MHD3D:
         return taken
 
     # Refinement ----------------------------------------------------------------#
+    def _current_size(self, patch: Patch) -> np.ndarray:
+        """``|J|`` in the block's cells from the cell fields that `_primitive` left."""
+        spacing = self.hierarchy.spacing(patch.level)
+        cells = [_host(cell) for cell in self._buffers(patch)["cells"]]
+        square = 0.0
+        for c in range(3):
+            _, a, b = _cyclic(c)
+            jc = np.gradient(cells[b], spacing[a], axis=a) - np.gradient(
+                cells[a], spacing[b], axis=b
+            )
+            square = square + jc**2
+        return np.sqrt(square)[(slice(HALO, -HALO),) * 3]
+
     def current_tags(self, threshold: float, levels: int) -> dict[int, np.ndarray]:
         """Tag the cells where ``|J|`` times the cell size exceeds ``threshold``.
 
@@ -917,7 +941,6 @@ class MHD3D:
         self._check_ready()
         hierarchy = self.hierarchy
         self._fill_halos()
-        h = HALO
         tags = {
             level: np.zeros(hierarchy.level_shape(level), dtype=bool)
             for level in range(min(levels, hierarchy.max_level + 1))
@@ -925,17 +948,9 @@ class MHD3D:
         for patch in hierarchy.local_patches:
             if patch.level not in tags:
                 continue
+            self._primitive(patch)
+            size = self._current_size(patch)
             spacing = hierarchy.spacing(patch.level)
-            _, _, cells = self._primitive(patch)
-            cells = [_host(cell) for cell in cells]
-            square = 0.0
-            for c in range(3):
-                _, a, b = _cyclic(c)
-                jc = np.gradient(cells[b], spacing[a], axis=a) - np.gradient(
-                    cells[a], spacing[b], axis=b
-                )
-                square = square + jc**2
-            size = np.sqrt(square)[(slice(h, -h),) * 3]
             index = tuple(slice(lo, hi) for lo, hi in patch.box)
             tags[patch.level][index] |= size * max(spacing) > threshold
         return tags
@@ -956,6 +971,54 @@ class MHD3D:
             self.hierarchy = hierarchy
             self._work = {}
             self.register = FluxRegister(hierarchy)
+
+    def leaf_values(self) -> dict[str, np.ndarray]:
+        """The primitive variables on the leaf cells of the hierarchy (collective).
+
+        One value per leaf cell, in the order of `patchwork.CompositeCells`: ``x``,
+        ``y``, ``z`` (the centres), ``level``, the variables of `dataset` without the
+        magnetic pressure, and ``current``, the size of ``J`` in the cell (central
+        differences of the cell-centered field, as `current_tags` takes it).
+        """
+        self._check_ready()
+        from patchwork import CompositeCells
+
+        hierarchy = self.hierarchy
+        cells = CompositeCells(hierarchy)
+        h = HALO
+        names = (
+            "density",
+            "velocity_x",
+            "velocity_y",
+            "velocity_z",
+            "pressure",
+            "magnetic_field_x",
+            "magnetic_field_y",
+            "magnetic_field_z",
+            "current",
+        )
+        result = {name: np.empty(cells.num_cells) for name in names}
+        self._fill_halos()
+        for number, patch in enumerate(hierarchy.patches):
+            mine = cells.patch == number
+            values = None
+            if patch.is_local:
+                prim, _, _ = self._primitive(patch)
+                values = np.empty((len(names), *patch.shape))
+                values[:-1] = _host(prim[(slice(None), *(slice(h, -h),) * 3)])
+                values[-1] = self._current_size(patch)
+            # the patch's ranks hold it whole (split=None): share it from its first
+            values = hierarchy.comm.bcast(values, root=patch.ranks[0])
+            origin = np.array([lo for lo, _ in patch.box])
+            index = tuple((cells.index[mine] - origin).T)
+            for name, value in zip(names, values, strict=True):
+                result[name][mine] = value[index]
+        levels = np.array([patch.level for patch in hierarchy.patches])
+        return {
+            **{name: cells.centers[:, a] for a, name in enumerate("xyz")},
+            "level": levels[cells.patch],
+            **result,
+        }
 
     # Diagnostics ---------------------------------------------------------------#
     def _own_faces(self, patch: Patch) -> list[np.ndarray]:
@@ -1110,3 +1173,146 @@ class MHD3D:
             coords=coords,
             attrs={"time": self.time, "level": level, "gamma": self.gamma},
         )
+
+
+# Reconnection: two Harris sheets in a periodic box ----------------------------------#
+
+
+def _checked_modes(
+    modes: Sequence[tuple[int, int]], nx: int, nz: int
+) -> list[tuple[int, int]]:
+    """The modes ``(m, n)`` along x and z that a lattice of ``nx`` by ``nz`` cells resolves."""
+    modes = [(m, n) for m, n in modes]
+    for m, n in modes:
+        if not (isinstance(m, Integral) and isinstance(n, Integral)) or m == 0:
+            raise ValueError(
+                f"a mode is two integers (m, n) with m not zero, got {(m, n)}"
+            )
+        if 2 * abs(m) >= nx or 2 * abs(n) >= nz:
+            raise ValueError(
+                f"{nx} cells along x and {nz} along z are two cells per wavelength or "
+                f"fewer for the mode {(m, n)}"
+            )
+    return modes
+
+
+def harris_sheets_3d(
+    hierarchy: AMRHierarchy,
+    *,
+    width: float,
+    beta: float = 0.2,
+    perturbation: float = 1e-3,
+    modes: Sequence[tuple[int, int]] = ((1, 0),),
+) -> dict[str, Any]:
+    r"""The two sheets of `fluidplasma.mhd.harris_sheets` in 3D, with oblique modes.
+
+    Returns the arguments of `MHD3D.set_state` (functions of ``x, y, z``; pass them as
+    ``model.set_state(**state)``), to be set again on a regridded hierarchy, whose patches
+    then resolve the sheets instead of interpolating them from the base level.
+
+    The sheets lie in the planes ``y = Ly / 4`` and ``3 Ly / 4`` and carry a current along
+    ``z``; the field ``B_x`` far from them, the density and the Alfvén speed are 1. A
+    **guide field** is the uniform mean field of the model, ``MHD3D(hierarchy,
+    mean_field=(0, 0, guide))``: it has no periodic potential, and it does not change the
+    pressure balance ``p + B_x^2 / 2 = (1 + beta) / 2``.
+
+    Every mode ``(m, n)`` adds ``perturbation cos(2 pi (m x / Lx + n z / Lz))`` to ``A_z``
+    on the lower sheet and the opposite on the upper one, over a Gaussian of the sheet's
+    width. A mode with ``n = 0`` is uniform along the guide field; an oblique one tears the
+    sheet where :math:`\mathbf k\cdot\mathbf B = 0`, at ``B_x = -(n Lx) / (m Lz) guide``,
+    which lies inside the sheet only if that is between -1 and 1. The default is the seed
+    of `fluidplasma.mhd.harris_sheets` without its noise.
+
+    Args:
+        hierarchy: The 3D hierarchy, periodic along all axes.
+        width: The half width of the sheets.
+        beta: The plasma beta far from the sheets, of ``B_x`` alone.
+        perturbation: The amplitude of every mode in the potential.
+        modes: The periods ``(m, n)`` along ``x`` and ``z``, integers, ``m`` not zero
+            (there is no ``B_y`` without it); the base level must have more than two cells
+            per wavelength.
+    """
+    if hierarchy.ndim != 3:
+        raise ValueError("harris_sheets_3d needs a 3D hierarchy")
+    if not all(hierarchy.periodic):
+        raise ValueError("harris_sheets_3d needs a hierarchy periodic along all axes")
+    (x0, x1), (y0, y1), (z0, z1) = hierarchy.bounds
+    lx, lz = x1 - x0, z1 - z0
+    sheets = _HarrisProfile((y0, y1), width, beta)
+    nx, _, nz = hierarchy.level_shape(0)
+    modes = _checked_modes(modes, nx, nz)
+
+    def potential(x, y, z):
+        x, y = _wrapped(x, (x0, x1)), _wrapped(y, (y0, y1))
+        wave = perturbation * sum(
+            np.cos(2.0 * np.pi * (m * (x - x0) / lx + n * (z - z0) / lz))
+            for m, n in modes
+        )
+        return sheets.potential(y) + wave * sheets.seed(y, 0) - wave * sheets.seed(y, 1)
+
+    def pressure(x, y, z):
+        return sheets.pressure(y)
+
+    return {
+        "density": 1.0,
+        "velocity": (0.0, 0.0, 0.0),
+        "pressure": pressure,
+        "vector_potential": (0.0, 0.0, potential),
+    }
+
+
+def sheet_diagnostics_3d(
+    model: MHD3D, modes: Sequence[tuple[int, int]] = ((1, 0),)
+) -> dict[str, Any]:
+    """The reconnected flux, the modes and the current of `harris_sheets_3d` (collective).
+
+    ``psi``: ``(1/2) int |B_y| dx`` along the lower sheet, the mean over ``z``, as
+    `fluidplasma.mhd.sheet_diagnostics` gives it in 2D. ``mode_energy``: for every ``(m,
+    n)`` of ``modes`` the energy of ``B_y`` in ``cos(2 pi (m x / Lx + n z / Lz))`` and the
+    sine, over the whole box: the integral over ``y`` of the Fourier coefficients in each
+    plane, so the two sheets add up. ``max_current``: the largest ``|J|`` of a cell.
+    ``B_y`` is taken on the lattice of the finest level, constant in every leaf cell.
+
+    Args:
+        model: The model, on the hierarchy of the sheets.
+        modes: The periods ``(m, n)`` along ``x`` and ``z``, as `harris_sheets_3d` takes
+            them, with more than two cells of the finest level per wavelength.
+
+    Returns:
+        ``time``, ``psi``, ``mode_energy`` (a list, in the order of ``modes``),
+        ``max_current`` and ``leaf_cells``.
+    """
+    from patchwork import CompositeCells
+
+    mesh = model.hierarchy
+    finest = mesh.level_shape(mesh.max_level)
+    modes = _checked_modes(modes, finest[0], finest[2])
+    leaf = model.leaf_values()
+    by = leaf["magnetic_field_y"][CompositeCells(mesh).owner]
+    nx, ny, nz = by.shape
+    (x0, x1), (y0, y1), (z0, z1) = mesh.bounds
+    dx = (x1 - x0) / nx
+    # the cells on both sides of the lower sheet's plane
+    line = 0.25 * ny
+    below, above = math.ceil(line) - 1, math.floor(line)
+    sheet = 0.5 * (by[:, below] + by[:, above])
+    x, z = (np.arange(nx) + 0.5) / nx, (np.arange(nz) + 0.5) / nz
+    energies = []
+    for m, n in modes:
+        along_x = np.exp(-2j * np.pi * m * x) / nx
+        along_z = np.exp(-2j * np.pi * n * z) / nz
+        coefficients = np.einsum("i,ijk,k->j", along_x, by, along_z, optimize=True)
+        # b cos(phase): |coefficient| = b / 2 and the mean of b^2 cos^2 / 2 is b^2 / 4
+        energies.append(
+            float(np.mean(np.abs(coefficients) ** 2))
+            * (x1 - x0)
+            * (y1 - y0)
+            * (z1 - z0)
+        )
+    return {
+        "time": model.time,
+        "psi": 0.5 * float(np.mean(np.sum(np.abs(sheet), axis=0)) * dx),
+        "mode_energy": energies,
+        "max_current": float(np.max(leaf["current"])),
+        "leaf_cells": int(leaf["density"].size),
+    }
