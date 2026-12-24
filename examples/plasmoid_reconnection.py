@@ -103,16 +103,20 @@ def run(case: dict, *, refined: bool, args: argparse.Namespace) -> dict:
             model.set_state(**state)
     history = [diagnostics(model)]
     wall, steps, cell_steps = 0.0, 0, 0
+    cells = history[0]["leaf_cells"]
     next_output = min(case["every"], case["t_end"])
     while model.time < case["t_end"] * (1 - 1e-12):
         start = time.perf_counter()
-        if refined and steps % args.regrid_every == 0 and steps > 0:
+        regrids = refined and steps % args.regrid_every == 0 and steps > 0
+        if regrids:
             regrid()
         dt = min(model.stable_step(), next_output - model.time)
         model.step(dt)
         wall += time.perf_counter() - start
         steps += 1
-        cell_steps += history[-1]["leaf_cells"]  # as of the last output
+        if regrids:
+            cells = CompositeCells(model.hierarchy).num_cells
+        cell_steps += cells
         if model.time >= next_output * (1 - 1e-12):
             history.append(diagnostics(model))
             next_output = min(next_output + case["every"], case["t_end"])

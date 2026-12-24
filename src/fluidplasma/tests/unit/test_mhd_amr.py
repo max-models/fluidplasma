@@ -234,6 +234,46 @@ def test_harris_sheets_conserve_in_a_box_of_any_place_and_size(bounds) -> None:
         assert abs(end[name] - start[name]) < 1e-13 * start["energy"]
 
 
+@pytest.mark.parametrize("width", [0.03, 0.12, 0.3, 1.0, 4.0])
+def test_harris_sheets_of_any_width_are_periodic_and_in_balance(width) -> None:
+    from fluidplasma.mhd import harris_sheets
+
+    mesh = AMRHierarchy((32, 16), bounds=((0, 4), (0, 2)), periodic=(True, True))
+    beta, h = 0.2, 1e-5
+
+    def slope(function, y):  # inside the box, not across its edge
+        x = np.full_like(y, 0.7)
+        return (function(x, y + h) - function(x, y - h)) / (2 * h)
+
+    # no jump across the periodic face, with the seed too: the second difference of a
+    # smooth potential is h^2 times its curvature
+    seeded = harris_sheets(mesh, width=width, beta=beta, perturbation=0.05, noise=0.01)
+    potential = seeded["vector_potential"]
+    x = np.linspace(0.0, 4.0, 9)
+    second = (
+        potential(x, 0.0 * x + h)
+        - 2.0 * potential(x, 0.0 * x)
+        + potential(x, 0.0 * x + 2.0 - h)
+    )
+    curvature = 1.0 / width + 0.1 / width**2
+    assert np.max(np.abs(second)) < h**2 * curvature + 1e-14
+    # p + B_x^2 / 2 = (1 + beta) / 2 without it, B_x from the potential
+    plain = harris_sheets(mesh, width=width, beta=beta, perturbation=0.0)
+    y = np.linspace(0.01, 1.99, 199)
+    bx = slope(plain["vector_potential"], y)
+    total = plain["pressure"](0.0 * y, y) + 0.5 * bx**2
+    np.testing.assert_allclose(total, 0.5 * (1 + beta), atol=1e-6)
+
+
+@pytest.mark.parametrize("width", [0.0, -0.1, np.nan, np.inf])
+def test_a_harris_sheet_needs_a_positive_width(width) -> None:
+    from fluidplasma.mhd import harris_sheets
+
+    mesh = AMRHierarchy((8, 8), periodic=(True, True))
+    with pytest.raises(ValueError, match="width"):
+        harris_sheets(mesh, width=width)
+
+
 def test_a_very_thin_harris_sheet_is_finite() -> None:
     from fluidplasma.mhd import harris_sheets
 

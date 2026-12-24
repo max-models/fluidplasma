@@ -1313,6 +1313,8 @@ def harris_sheets(
     X-point per sheet) and, with ``noise``, by random modes up to a tenth of the length
     (a seed for plasmoids).
     """
+    if not 0.0 < width < np.inf:
+        raise ValueError(f"width must be positive and finite, got {width}")
     (x0, x1), (y0, y1) = hierarchy.bounds
     lx, ly = x1 - x0, y1 - y0
     first, second = y0 + 0.25 * ly, y0 + 0.75 * ly
@@ -1324,7 +1326,9 @@ def harris_sheets(
     # With the images of the sheets the potential is periodic: a jump between the nodes of
     # the two sides of the box makes the fluxes through the periodic face differ, and the
     # run then loses mass and energy.
-    images = ly * np.arange(-1, 2)
+    # Their tails fall as exp(-2 d / width): enough of them for round-off at any width.
+    count = 1 + int(np.ceil(20.0 * width / ly))
+    images = ly * np.arange(-count, count + 1)
 
     def log_cosh(u):
         return np.logaddexp(u, -u) - np.log(2.0)
