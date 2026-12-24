@@ -1288,6 +1288,60 @@ class MHD2D:
 # Reconnection: two Harris sheets in a periodic box ----------------------------------#
 
 
+class _HarrisProfile:
+    """Two Harris sheets across a periodic ``y``: what `harris_sheets` and its 3D form share.
+
+    The sheets are at a quarter and three quarters of ``bounds``, with their images in the
+    neighbouring boxes. ``y`` must lie in the box.
+    """
+
+    def __init__(self, bounds: tuple[float, float], width: float, beta: float) -> None:
+        if not 0.0 < width < np.inf:
+            raise ValueError(f"width must be positive and finite, got {width}")
+        self.lower, self.width, self.beta = bounds[0], width, beta
+        ly = bounds[1] - bounds[0]
+        self.centres = (self.lower + 0.25 * ly, self.lower + 0.75 * ly)
+        # With the images of the sheets the potential is periodic: a jump between the nodes
+        # of the two sides of the box makes the fluxes through the periodic face differ, and
+        # the run then loses mass and energy.
+        # Their tails fall as exp(-2 d / width): enough of them for round-off at any width.
+        count = 1 + int(np.ceil(20.0 * width / ly))
+        self.images = ly * np.arange(-count, count + 1)
+
+    def potential(self, y):
+        """``A_z`` of the sheets: ``B_x = dA_z/dy`` has zero mean over y, so it is periodic."""
+
+        def log_cosh(u):
+            return np.logaddexp(u, -u) - np.log(2.0)
+
+        first, second = self.centres
+        a = -(y - self.lower)
+        for shift in self.images:
+            a = a + self.width * (
+                log_cosh((y - first - shift) / self.width)
+                - log_cosh((y - second - shift) / self.width)
+            )
+        return a
+
+    def seed(self, y, sheet: int):
+        """The Gaussian across ``sheet`` (0 or 1) that localizes a perturbation on it."""
+        centre = self.centres[sheet]
+        return sum(
+            np.exp(-(((y - centre - shift) / (2.0 * self.width)) ** 2))
+            for shift in self.images
+        )
+
+    def pressure(self, y):
+        """The pressure of the balance ``p + B_x^2 / 2 = (1 + beta) / 2``."""
+        first, second = self.centres
+        bx = -1.0 + sum(
+            np.tanh((y - first - shift) / self.width)
+            - np.tanh((y - second - shift) / self.width)
+            for shift in self.images
+        )
+        return 0.5 * (1.0 + self.beta) - 0.5 * bx * bx
+
+
 def harris_sheets(
     hierarchy: AMRHierarchy,
     *,
@@ -1313,55 +1367,31 @@ def harris_sheets(
     X-point per sheet) and, with ``noise``, by random modes up to a tenth of the length
     (a seed for plasmoids).
     """
-    if not 0.0 < width < np.inf:
-        raise ValueError(f"width must be positive and finite, got {width}")
     (x0, x1), (y0, y1) = hierarchy.bounds
     lx, ly = x1 - x0, y1 - y0
-    first, second = y0 + 0.25 * ly, y0 + 0.75 * ly
     rng = np.random.default_rng(seed)
     modes = np.arange(2, 11)
     phases = rng.uniform(0.0, 2.0 * np.pi, (2, modes.size))
     amplitudes = noise * rng.standard_normal((2, modes.size)) / modes
 
-    # With the images of the sheets the potential is periodic: a jump between the nodes of
-    # the two sides of the box makes the fluxes through the periodic face differ, and the
-    # run then loses mass and energy.
-    # Their tails fall as exp(-2 d / width): enough of them for round-off at any width.
-    count = 1 + int(np.ceil(20.0 * width / ly))
-    images = ly * np.arange(-count, count + 1)
-
-    def log_cosh(u):
-        return np.logaddexp(u, -u) - np.log(2.0)
+    sheets = _HarrisProfile((y0, y1), width, beta)
 
     def potential(x, y):
-        # B_x = dA/dy; the sheets' B_x has zero mean over y, so A is periodic; wrapped, so
-        # that the nodes on both sides of the box get the same value to the last bit
+        # wrapped, so that the nodes on both sides of the box get the same value to the
+        # last bit
         x, y = x0 + np.mod(x - x0, lx), y0 + np.mod(y - y0, ly)
-        a = -(y - y0)
-        for shift in images:
-            a = a + width * (
-                log_cosh((y - first - shift) / width)
-                - log_cosh((y - second - shift) / width)
-            )
-        for sheet, (centre, sign) in enumerate(((first, 1.0), (second, -1.0))):
-            shape = sum(
-                np.exp(-(((y - centre - shift) / (2.0 * width)) ** 2))
-                for shift in images
-            )
+        a = sheets.potential(y)
+        for sheet, sign in enumerate((1.0, -1.0)):
             wave = perturbation * np.cos(2.0 * np.pi * (x - x0) / lx)
             for mode, phase, amp in zip(
                 modes, phases[sheet], amplitudes[sheet], strict=True
             ):
                 wave = wave + amp * np.cos(2.0 * np.pi * mode * (x - x0) / lx + phase)
-            a = a + sign * wave * shape
+            a = a + sign * wave * sheets.seed(y, sheet)
         return a
 
     def pressure(x, y):
-        bx = -1.0 + sum(
-            np.tanh((y - first - shift) / width) - np.tanh((y - second - shift) / width)
-            for shift in images
-        )
-        return 0.5 * (1.0 + beta) - 0.5 * bx * bx
+        return sheets.pressure(y)
 
     return {
         "density": 1.0,
