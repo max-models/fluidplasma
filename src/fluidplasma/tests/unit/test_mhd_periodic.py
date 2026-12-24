@@ -126,6 +126,31 @@ def test_a_component_along_the_axis_is_not_checked(axis) -> None:
 
 
 @pytest.mark.parametrize("kind", [MHD2D, MHD3D])
+@pytest.mark.parametrize("open_axis", [None, 0, 1, 2])
+def test_the_stored_potential_is_the_one_given(kind, open_axis) -> None:
+    # along the open axis the potential is not periodic, and its two ends must stay different
+    ndim = 2 if kind is MHD2D else 3
+    if open_axis == ndim:
+        pytest.skip("no such axis in 2D")
+    model = kind(box(ndim, periodic=tuple(a != open_axis for a in range(ndim))))
+
+    def potential(*at):
+        return wave(*at) + (0.0 if open_axis is None else 0.5 * at[open_axis])
+
+    if ndim == 2:
+        names, given = [model.potential], potential
+    else:
+        names, given = model.potential, (potential,) * 3
+    model.set_state(1.0, (0.0, 0.0, 0.0), 10.0, vector_potential=given)
+    patch = model.hierarchy.patches[0]
+    for name in names:
+        expected = potential(*patch.local_coordinates(model.hierarchy, name))
+        np.testing.assert_allclose(
+            patch.field(name).local, expected, rtol=0, atol=1e-14
+        )
+
+
+@pytest.mark.parametrize("kind", [MHD2D, MHD3D])
 def test_other_axes_are_not_checked(kind) -> None:
     ndim = 2 if kind is MHD2D else 3
     model = kind(box(ndim, periodic=(True,) + (False,) * (ndim - 1)))

@@ -371,7 +371,10 @@ def _wall_nodes(array: np.ndarray, axis: int, lower: bool, upper: bool) -> None:
 def _face_blocks(
     hierarchy: AMRHierarchy, patch: Patch, points: tuple[bool, ...], axis: int
 ) -> list[tuple[tuple, tuple]]:
-    """Where ``patch`` touches the two sides of ``axis``: its own index and that in `_periodic_faces`."""
+    """Where ``patch`` touches the two sides of ``axis``.
+
+    For each side: the index into the patch's own array and that into `_periodic_faces`.
+    """
     lower, upper = patch.box[axis]
     result = []
     for side, touches in (
@@ -432,8 +435,9 @@ def _match_periodic_sides(
     (``hierarchy.local_patches``), and ``nodal`` the axes along which the component's
     points are nodes: only there do the two sides of the box hold copies of the same
     points. The upper side takes the values of the lower one, level by level where both
-    sides have a patch; at the corners all copies of a node take the same value. With copies that differ, the fluxes through the periodic face
-    would differ and the run would lose mass, momentum and energy.
+    sides have a patch; at the corners all copies of a node take the same value. With
+    copies that differ, the fluxes through the periodic face would differ and the run
+    would lose mass, momentum and energy.
 
     Raises a ``ValueError``, the same on every rank, for values that are not finite and
     for a jump above `_PERIODIC_JUMP` of the range (the largest of the components) that is
