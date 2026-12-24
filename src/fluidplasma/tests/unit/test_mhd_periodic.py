@@ -157,6 +157,21 @@ def test_a_component_that_is_only_rounding_is_accepted() -> None:
     model.set_state(1.0, (0.0, 0.0, 0.0), 1.0, vector_potential=(noise, 0.0, wave))
 
 
+def test_a_mode_the_grid_does_not_hold_is_refused() -> None:
+    # sin(4 pi x) is zero at every node of 4 cells: the values are only rounding
+    model = MHD2D(box(2, cells=4))
+    with pytest.raises(ValueError, match="not periodic along x"):
+        set_state(model, lambda x, y: np.sin(2 * K * x))
+
+
+def test_float32_values() -> None:
+    model = MHD2D(box(2))
+    set_state(model, lambda x, y: wave(x, y).astype(np.float32))
+    assert model.hierarchy.patches[0].field(model.potential).local.dtype == np.float64
+    with pytest.raises(ValueError, match="not periodic along x"):
+        set_state(model, lambda x, y: stepped(1e-7, 0)(x, y).astype(np.float32))
+
+
 @pytest.mark.parametrize("kind", [MHD2D, MHD3D])
 @pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
 def test_a_potential_that_is_not_finite_is_refused(kind, value) -> None:
