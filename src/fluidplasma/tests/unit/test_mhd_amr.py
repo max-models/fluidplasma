@@ -209,6 +209,44 @@ def test_wide_harris_sheets_conserve_across_the_periodic_faces(levels) -> None:
         assert abs(end[name] - start[name]) < 1e-13 * start["energy"]
 
 
+@pytest.mark.parametrize(
+    "bounds", [((0.1, 3.7), (-0.3, 1.4)), ((0.0, 1.0), (0.0, 1.0 / 3.0))]
+)
+def test_harris_sheets_conserve_in_a_box_of_any_place_and_size(bounds) -> None:
+    from fluidplasma.mhd import harris_sheets
+
+    mesh = AMRHierarchy((32, 16), bounds=bounds, periodic=(True, True))
+    height = bounds[1][1] - bounds[1][0]
+    model = MHD2D(mesh, resistivity=1e-4)
+    model.set_state(
+        **harris_sheets(
+            mesh, width=0.06 * height, perturbation=0.02 * height, noise=0.01 * height
+        )
+    )
+    potential = mesh.patches[0].field(model.potential).local
+    assert np.array_equal(potential[0], potential[-1])
+    assert np.array_equal(potential[:, 0], potential[:, -1])
+    start = model.totals()
+    for _ in range(20):
+        model.step()
+    end = model.totals()
+    for name in CONSERVED:
+        assert abs(end[name] - start[name]) < 1e-13 * start["energy"]
+
+
+def test_a_very_thin_harris_sheet_is_finite() -> None:
+    from fluidplasma.mhd import harris_sheets
+
+    mesh = AMRHierarchy((32, 16), bounds=((0, 4), (0, 2)), periodic=(True, True))
+    state = harris_sheets(mesh, width=0.002)  # cosh(y / width) overflows
+    y = np.linspace(0.0, 2.0, 9)
+    assert np.all(np.isfinite(state["vector_potential"](0.0 * y, y)))
+    # the balance at beta = 0.2: 0.6 in the sheets, 0.1 away from them
+    np.testing.assert_allclose(
+        state["pressure"](0.0 * y, y)[[0, 2, 4, 6]], [0.1, 0.6, 0.1, 0.6], atol=1e-12
+    )
+
+
 def test_several_plasmoids_on_patches_follow_the_uniform_mesh() -> None:
     """Above the plasmoid threshold (S = 2e4): islands that move, across many regrids."""
     from fluidplasma.mhd import harris_sheets, sheet_diagnostics
