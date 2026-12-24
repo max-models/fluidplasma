@@ -74,7 +74,13 @@ from scope_profiler import profile
 from fluidplasma._profiling import _PROFILE_TAGS
 from fluidplasma.kernels.ct_contact import kernel as ct_contact
 from fluidplasma.kernels.mhd_sweep import kernel as mhd_sweep
-from fluidplasma.mhd import HALO, _host, _outflow_cells, _outflow_nodes
+from fluidplasma.mhd import (
+    HALO,
+    _host,
+    _match_periodic_sides,
+    _outflow_cells,
+    _outflow_nodes,
+)
 
 if TYPE_CHECKING:
     from patchwork import AMRHierarchy, Patch
@@ -449,10 +455,28 @@ class MHD3D:
         ``vector_potential``. ``velocity`` is a function returning the three
         components, or a tuple of three values. The field is ``mean_field`` plus the
         curl of ``vector_potential``.
+
+        Along a periodic axis the two components of the potential that lie in the face
+        must be periodic too: a jump between the two sides of the box above 1e-10 of the
+        potential's range is a ``ValueError`` (give a uniform field as ``mean_field``),
+        which leaves the state as it was; a smaller one is removed.
         """
         hierarchy = self.hierarchy
         gamma = self.gamma
-        for patch in hierarchy.local_patches:
+        potentials, nodal = {}, {}
+        for axis, (name, value) in enumerate(
+            zip(self.potential, vector_potential, strict=True)
+        ):
+            component = f"A_{'xyz'[axis]}"
+            nodal[component] = tuple(a != axis for a in range(3))
+            potentials[component] = [
+                np.array(
+                    self._evaluate(value, *patch.local_coordinates(hierarchy, name))
+                )
+                for patch in hierarchy.local_patches
+            ]
+        _match_periodic_sides(hierarchy, potentials, nodal)
+        for number, patch in enumerate(hierarchy.local_patches):
             x, y, z = patch.local_coordinates(hierarchy, self.names["density"])
             rho = self._evaluate(density, x, y, z)
             if callable(velocity):
@@ -464,11 +488,9 @@ class MHD3D:
             p = self._evaluate(pressure, x, y, z)
             if np.any(rho <= 0.0) or np.any(p <= 0.0):
                 raise ValueError("the density and the pressure must be positive")
-            potential = []
-            for name, value in zip(self.potential, vector_potential, strict=True):
-                at = patch.local_coordinates(hierarchy, name)
-                patch.field(name).local[...] = self._evaluate(value, *at)
-                potential.append(np.asarray(patch.field(name).local))
+            potential = [values[number] for values in potentials.values()]
+            for name, value in zip(self.potential, potential, strict=True):
+                patch.field(name).local[...] = value
             bx, by, bz = self._cell_fields(
                 self._face_fields(tuple(potential), hierarchy.spacing(patch.level))
             )
