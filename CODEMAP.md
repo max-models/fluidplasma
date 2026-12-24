@@ -178,8 +178,8 @@ from these cards.
 
 - Tests: src/fluidplasma/tests/unit/, one `test_<module>.py` per module (plus test_units.py for
   quantity input, test_method_cards.py running `methodcard.testing.method_suite("fluidplasma")`
-  over all cards, test_mhd_mpi.py which runs `_mpi_mhd_job.py` / `_mpi_mhd3d_job.py` under
-  `mpirun` and is skipped without mpirun, mpi4py and patchwork). `_grids.py` parametrizes
+  over all cards, test_mhd_mpi.py and test_mhd_periodic.py which run `_mpi_mhd_job.py` /
+  `_mpi_mhd3d_job.py` and `_mpi_mhd_periodic_job.py` under `mpirun`, skipped without mpirun, mpi4py and patchwork). `_grids.py` parametrizes
   spatial tests over `CellGrid` and `PatchGrid`. Marker `convergence` for order tests.
   Run `pytest` (testpaths = src); coverage omits tests and `*_pyccel.py`.
 - examples/: standalone scripts; the first docstring line is the page title.
