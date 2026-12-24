@@ -81,6 +81,7 @@ from fluidplasma.mhd import (
     _host,
     _outflow_cells,
     _outflow_nodes,
+    _wrapped,
 )
 
 if TYPE_CHECKING:
@@ -1160,6 +1161,24 @@ class MHD3D:
 # Reconnection: two Harris sheets in a periodic box ----------------------------------#
 
 
+def _checked_modes(
+    modes: Sequence[tuple[int, int]], nx: int, nz: int
+) -> list[tuple[int, int]]:
+    """The modes ``(m, n)`` along x and z that a lattice of ``nx`` by ``nz`` cells resolves."""
+    modes = [(m, n) for m, n in modes]
+    for m, n in modes:
+        if not (isinstance(m, Integral) and isinstance(n, Integral)) or m == 0:
+            raise ValueError(
+                f"a mode is two integers (m, n) with m not zero, got {(m, n)}"
+            )
+        if 2 * abs(m) >= nx or 2 * abs(n) >= nz:
+            raise ValueError(
+                f"{nx} cells along x and {nz} along z are two cells per wavelength or "
+                f"fewer for the mode {(m, n)}"
+            )
+    return modes
+
+
 def harris_sheets_3d(
     hierarchy: AMRHierarchy,
     *,
@@ -1201,25 +1220,13 @@ def harris_sheets_3d(
     if not all(hierarchy.periodic):
         raise ValueError("harris_sheets_3d needs a hierarchy periodic along all axes")
     (x0, x1), (y0, y1), (z0, z1) = hierarchy.bounds
-    lx, ly, lz = x1 - x0, y1 - y0, z1 - z0
+    lx, lz = x1 - x0, z1 - z0
     sheets = _HarrisProfile((y0, y1), width, beta)
     nx, _, nz = hierarchy.level_shape(0)
-    modes = [(m, n) for m, n in modes]
-    for m, n in modes:
-        if not (isinstance(m, Integral) and isinstance(n, Integral)) or m == 0:
-            raise ValueError(
-                f"a mode is two integers (m, n) with m not zero, got {(m, n)}"
-            )
-        if 2 * abs(m) >= nx or 2 * abs(n) >= nz:
-            raise ValueError(
-                f"the base level ({nx} cells along x, {nz} along z) has two cells per "
-                f"wavelength or fewer for the mode {(m, n)}"
-            )
+    modes = _checked_modes(modes, nx, nz)
 
     def potential(x, y, z):
-        # wrapped, so that the edges on both sides of the box get the same value to the
-        # last bit
-        x, y = x0 + np.mod(x - x0, lx), y0 + np.mod(y - y0, ly)
+        x, y = _wrapped(x, (x0, x1)), _wrapped(y, (y0, y1))
         wave = perturbation * sum(
             np.cos(2.0 * np.pi * (m * (x - x0) / lx + n * (z - z0) / lz))
             for m, n in modes
@@ -1248,10 +1255,21 @@ def sheet_diagnostics_3d(
     sine, over the whole box: the integral over ``y`` of the Fourier coefficients in each
     plane, so the two sheets add up. ``max_current``: the largest ``|J|`` of a cell.
     ``B_y`` is taken on the lattice of the finest level, constant in every leaf cell.
+
+    Args:
+        model: The model, on the hierarchy of the sheets.
+        modes: The periods ``(m, n)`` along ``x`` and ``z``, as `harris_sheets_3d` takes
+            them, with more than two cells of the finest level per wavelength.
+
+    Returns:
+        ``time``, ``psi``, ``mode_energy`` (a list, in the order of ``modes``),
+        ``max_current`` and ``leaf_cells``.
     """
     from patchwork import CompositeCells
 
     mesh = model.hierarchy
+    finest = mesh.level_shape(mesh.max_level)
+    modes = _checked_modes(modes, finest[0], finest[2])
     leaf = model.leaf_values()
     by = leaf["magnetic_field_y"][CompositeCells(mesh).owner]
     nx, ny, nz = by.shape

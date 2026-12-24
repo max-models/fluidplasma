@@ -25,7 +25,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   so runs with refined patches lost mass and energy.
 - `harris_sheets` returns a periodic potential. The tails of wide sheets and of their seed differed
   between the two sides of the box, so runs lost mass and energy (1e-6 of it in 40 steps for a
-  sheet of 0.08 in a box of 2).
+  sheet of 0.08 in a box of 2). The nodes on both sides of the box now agree to the last bit in any box.
 
 ### Added
 

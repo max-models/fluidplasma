@@ -1288,6 +1288,21 @@ class MHD2D:
 # Reconnection: two Harris sheets in a periodic box ----------------------------------#
 
 
+def _wrapped(x, bounds: tuple[float, float]):
+    """``x`` in the periodic box ``bounds``, every copy of its seam at the lower bound exactly.
+
+    The last node of a mesh can round to either side of the upper bound, so what lies within
+    rounding of the seam is put on it: a function of the result has the same value to the last
+    bit on both sides of the box.
+    """
+    lower, upper = bounds
+    length = upper - lower
+    distance = np.mod(x - lower, length)
+    rounding = 8.0 * np.finfo(float).eps * max(abs(lower), abs(upper))
+    seam = np.minimum(distance, length - distance) <= rounding
+    return lower + np.where(seam, 0.0, distance)
+
+
 class _HarrisProfile:
     """Two Harris sheets across a periodic ``y``: what `harris_sheets` and its 3D form share.
 
@@ -1368,7 +1383,7 @@ def harris_sheets(
     (a seed for plasmoids).
     """
     (x0, x1), (y0, y1) = hierarchy.bounds
-    lx, ly = x1 - x0, y1 - y0
+    lx = x1 - x0
     rng = np.random.default_rng(seed)
     modes = np.arange(2, 11)
     phases = rng.uniform(0.0, 2.0 * np.pi, (2, modes.size))
@@ -1377,9 +1392,7 @@ def harris_sheets(
     sheets = _HarrisProfile((y0, y1), width, beta)
 
     def potential(x, y):
-        # wrapped, so that the nodes on both sides of the box get the same value to the
-        # last bit
-        x, y = x0 + np.mod(x - x0, lx), y0 + np.mod(y - y0, ly)
+        x, y = _wrapped(x, (x0, x1)), _wrapped(y, (y0, y1))
         a = sheets.potential(y)
         for sheet, sign in enumerate((1.0, -1.0)):
             wave = perturbation * np.cos(2.0 * np.pi * (x - x0) / lx)

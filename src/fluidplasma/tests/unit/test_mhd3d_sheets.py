@@ -241,6 +241,102 @@ def test_modes_the_box_cannot_hold_are_refused(shape, mode, message) -> None:
         harris_sheets_3d(box_mesh(shape), width=0.1, modes=[(1, 0), mode])
 
 
+@pytest.mark.parametrize("mode", [(17, 1), (8, 1), (1, 9), (1, 4), (1.5, 1), (0, 1)])
+def test_the_diagnostics_refuse_modes_the_finest_level_aliases(mode) -> None:
+    mesh = box_mesh((16, 16, 8))
+    model = MHD3D(mesh)
+    model.set_state(**harris_sheets_3d(mesh, width=0.2, modes=[(1, 1)]))
+    with pytest.raises(ValueError, match="two integers|two cells per wavelength"):
+        sheet_diagnostics_3d(model, [(1, 1), mode])
+    # a refined level resolves what the base level does not
+    mesh.add_patch(1, ((0, 32), (4, 12), (0, 16)))
+    fine = MHD3D(mesh, prefix="fine_")
+    fine.set_state(**harris_sheets_3d(mesh, width=0.2, modes=[(1, 1)]))
+    assert sheet_diagnostics_3d(fine, [(15, 7)])["mode_energy"][0] < 1e-6
+
+
+@pytest.mark.parametrize("dimensions", [2, 3])
+def test_the_potential_is_periodic_to_the_last_bit_in_any_box(dimensions) -> None:
+    """The last node rounds to either side of the upper bound, by box and cell count."""
+    rng = np.random.default_rng(1)
+    cases = [((-0.6, 2.5), (-1.8, 0.0), 36, 12), ((0.0, 1.0), (0.0, 1.8), 8, 12)]
+    cases.append(((1e6, 1e6 + 0.7), (-3e5, -3e5 + 0.3), 24, 20))
+    for _ in range(60):
+        (x0, y0), (lx, ly) = rng.uniform(-3, 3, 2).round(1), rng.uniform(0.3, 4, 2)
+        nx, ny = (int(n) for n in rng.integers(4, 40, 2))
+        cases.append(((x0, x0 + lx.round(1)), (y0, y0 + ly.round(1)), nx, ny))
+    rounded = 0
+    for x_box, y_box, nx, ny in cases:
+        length = y_box[1] - y_box[0]
+        options = {"width": 0.06 * length, "perturbation": 0.02}
+        if dimensions == 3:
+            mesh = box_mesh((nx, ny, 4), (x_box, y_box, (0.0, 1.0)))
+            model = MHD3D(mesh)
+            model.set_state(**harris_sheets_3d(mesh, modes=[(1, 1)], **options))
+            name = model.potential[2]
+        else:
+            mesh = AMRHierarchy((nx, ny), (x_box, y_box), periodic=(True, True))
+            model = MHD2D(mesh)
+            model.set_state(**harris_sheets(mesh, noise=0.01, **options))
+            name = model.potential
+        az = mesh.patches[0].field(name).local
+        assert np.array_equal(az[0], az[-1]) and np.array_equal(az[:, 0], az[:, -1])
+        last = y_box[0] + ny * (length / ny)
+        rounded += np.mod(last - y_box[0], length) != 0.0
+    assert rounded >= 3  # some of the boxes are of the kind that needs care
+
+
+def test_the_leaf_values_are_the_fields_of_a_uniform_level() -> None:
+    """Every variable in its place, and ``|J|`` against the curl of the field."""
+    mesh = box_mesh((16, 12, 8))
+    model = MHD3D(mesh, mean_field=(0.0, 0.0, 0.5))
+    state = harris_sheets_3d(
+        mesh, width=0.3, perturbation=0.05, modes=[(1, 1), (2, 0), (1, -2)]
+    )
+    k = np.pi / 2
+    state["density"] = lambda x, y, z: 1.0 + 0.1 * np.sin(k * x)
+    state["velocity"] = (
+        lambda x, y, z: 0.1 * np.cos(k * z),
+        lambda x, y, z: 0.2 * np.cos(k * x),
+        lambda x, y, z: 0.3 * np.sin(k * z),
+    )
+    model.set_state(**state)
+    leaf, data = model.leaf_values(), model.dataset()
+    order = np.lexsort((leaf["z"], leaf["y"], leaf["x"]))
+    fields = [data[f"magnetic_field_{a}"].values for a in "xyz"]
+    for name in ("density", "pressure", *(f"velocity_{a}" for a in "xyz")):
+        np.testing.assert_allclose(
+            leaf[name][order], data[name].values.ravel(), rtol=0, atol=1e-13
+        )
+    for a, field in zip("xyz", fields, strict=True):
+        np.testing.assert_allclose(
+            leaf[f"magnetic_field_{a}"][order], field.ravel(), rtol=0, atol=1e-13
+        )
+
+    def slope(field, axis):
+        step = mesh.spacing(0)[axis]
+        return (np.roll(field, -1, axis) - np.roll(field, 1, axis)) / (2 * step)
+
+    current = np.sqrt(
+        sum(
+            (
+                slope(fields[(c + 2) % 3], (c + 1) % 3)
+                - slope(fields[(c + 1) % 3], (c + 2) % 3)
+            )
+            ** 2
+            for c in range(3)
+        )
+    )
+    np.testing.assert_allclose(leaf["current"][order], current.ravel(), atol=1e-12)
+    found = sheet_diagnostics_3d(model)
+    assert found["max_current"] == pytest.approx(current.max(), rel=1e-12)
+    # the flux differs from plane to plane: the mean over z
+    on_plane = fields[1][:, [2, 3]].mean(axis=1)
+    planes = 0.5 * 4.0 * np.mean(np.abs(on_plane), axis=0)
+    assert np.ptp(planes) > 0.01 * planes.mean()
+    assert found["psi"] == pytest.approx(planes.mean(), rel=1e-12)
+
+
 def test_the_largest_modes_the_base_level_resolves_are_accepted() -> None:
     harris_sheets_3d(box_mesh((16, 16, 8)), width=0.1, modes=[(7, 3), (-7, -3)])
 
