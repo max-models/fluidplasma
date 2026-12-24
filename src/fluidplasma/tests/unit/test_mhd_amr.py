@@ -178,6 +178,80 @@ def test_reconnection_on_patches_follows_the_uniform_mesh() -> None:
     assert abs(refined["psi"] - uniform["psi"]) < 0.05 * change
 
 
+@pytest.mark.parametrize("levels", [0, 1])
+def test_wide_harris_sheets_conserve_across_the_periodic_faces(levels) -> None:
+    """The sheets' tails reach the edge of the box: the potential must still be periodic."""
+    from fluidplasma.mhd import harris_sheets
+
+    mesh = AMRHierarchy((32, 16), bounds=((0, 4), (0, 2)), periodic=(True, True))
+    state = harris_sheets(mesh, width=0.12, perturbation=0.05, noise=0.01)
+    x = np.linspace(0.0, 4.0, 33)
+    potential = state["vector_potential"]
+    y = np.linspace(0.0, 2.0, 17)
+    assert np.array_equal(potential(x, 0.0 * x), potential(x, 0.0 * x + 2.0))
+    assert np.array_equal(potential(0.0 * y, y), potential(0.0 * y + 4.0, y))
+    # and it is smooth there: the field on both sides of the face is the same
+    step = np.array([1e-4])
+    above = potential(step, step) - potential(step, 0.0 * step)
+    below = potential(step, 0.0 * step) - potential(step, 2.0 - step)
+    assert above == pytest.approx(below, rel=1e-3)
+    model = MHD2D(mesh, resistivity=1e-3)
+    model.set_state(**state)
+    if levels:
+        model.regrid(model.current_tags(0.1, levels=levels), buffer=1)
+        assert model.hierarchy.max_level == levels
+        model.set_state(**state)
+    start = model.totals()
+    for _ in range(20):
+        model.step()
+    end = model.totals()
+    for name in CONSERVED:
+        assert abs(end[name] - start[name]) < 1e-13 * start["energy"]
+
+
+def test_several_plasmoids_on_patches_follow_the_uniform_mesh() -> None:
+    """Above the plasmoid threshold (S = 2e4): islands that move, across many regrids."""
+    from fluidplasma.mhd import harris_sheets, sheet_diagnostics
+
+    def run(shape, levels):
+        mesh = AMRHierarchy(shape, bounds=((0, 4), (0, 2)), periodic=(True, True))
+        state = harris_sheets(mesh, width=0.06, perturbation=0.02, noise=0.02)
+        model = MHD2D(mesh, resistivity=2e-4)
+        model.set_state(**state)
+
+        def regrid():
+            tags = model.current_tags(0.08, levels=levels)
+            model.regrid(tags, buffer=2, max_patch_size=32)
+
+        for _ in range(levels):
+            regrid()
+            model.set_state(**state)
+        energy = model.totals()["energy"]
+        history = [sheet_diagnostics(model)]
+        for output in np.arange(1, 5) * 0.25:
+            while model.time < output * (1 - 1e-12):
+                if levels and model.steps % 10 == 0:
+                    regrid()
+                model.step(min(model.stable_step(), output - model.time))
+            history.append(sheet_diagnostics(model))
+            assert abs(model.totals()["energy"] / energy - 1.0) < 1e-13
+            assert model.divergence() < 1e-12
+            assert model.composite_divergence() < 1e-12
+        return history, model
+
+    refined, model = run((32, 16), 2)
+    uniform, _ = run((128, 64), 0)
+    assert model.hierarchy.max_level == 2
+    assert refined[-1]["leaf_cells"] < 0.75 * uniform[-1]["leaf_cells"]
+    psi = np.array([[h["psi"] for h in run] for run in (refined, uniform)])
+    islands = np.array([[h["o_points"] for h in run] for run in (refined, uniform)])
+    assert islands[1].min() >= 3
+    assert np.max(np.abs(islands[0] - islands[1])) <= 1
+    change = np.max(np.abs(psi[1] - psi[1, 0]))
+    assert change > 0.1 * psi[1, 0]
+    assert np.max(np.abs(psi[0] - psi[1])) < 0.05 * change
+
+
 def _refined_decay_error(n: int) -> float:
     eta, amp = 0.02, 1e-3
     mesh = AMRHierarchy((n, n), ((0.0, 1.0), (0.0, 1.0)), periodic=(True, True))

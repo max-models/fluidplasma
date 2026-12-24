@@ -4,11 +4,12 @@ Two Harris current sheets in a periodic box reconnect through resistivity (`MHD2
 `harris_sheets`, the state set again on the patches after each of the first regrids); the patches follow the current density and are regridded every few
 steps. The same case runs on the uniform mesh of the finest level, and the script compares
 the two: the reconnected flux ``psi(t)`` of the lower sheet, its O-points (plasmoids), the
-leaf cells and the wall time per step.
+drift of the energy, div B, the leaf cells and the wall time per step and per cell.
 
 The defaults are a quick look (a minute): a thick sheet at a Lundquist number of 2000, which
-tears into one island. Plasmoid chains need ``S`` above about 10^4 and a thin sheet, e.g.
-``--production``: ``S = 4e4``, three refined levels, noise to seed the plasmoids, to
+tears into one island. ``--plasmoids`` (a few minutes) is above the plasmoid threshold of
+about 10^4: ``S = 2e4`` and a thin sheet whose noise seeds several islands, which move and
+merge. Long plasmoid chains: ``--production``, ``S = 4e4``, three refined levels, noise to seed the plasmoids, to
 ``t = 60`` (hours; run it yourself, under ``mpirun`` with ``--placement morton``). To profile
 a run::
 
@@ -39,6 +40,16 @@ QUICK = {
     "t_end": 0.6,
     "every": 0.05,
 }
+PLASMOIDS = {
+    "base": (64, 32),
+    "levels": 2,
+    "width": 0.03,
+    "eta": 2e-4,
+    "perturbation": 1e-2,
+    "noise": 1e-2,
+    "t_end": 2.0,
+    "every": 0.25,
+}
 PRODUCTION = {
     "base": (256, 128),
     "levels": 3,
@@ -50,6 +61,15 @@ PRODUCTION = {
     "every": 0.5,
 }
 BOX = ((0.0, 4.0), (0.0, 2.0))
+
+
+def diagnostics(model: MHD2D) -> dict:
+    """`sheet_diagnostics` with the energy and the two measures of div B."""
+    return {
+        **sheet_diagnostics(model),
+        "energy": model.totals()["energy"],
+        "divergence": max(model.divergence(), model.composite_divergence()),
+    }
 
 
 def run(case: dict, *, refined: bool, args: argparse.Namespace) -> dict:
@@ -81,9 +101,9 @@ def run(case: dict, *, refined: bool, args: argparse.Namespace) -> dict:
         for _ in range(levels):  # one level more per regrid, the sheets set on it
             regrid()
             model.set_state(**state)
-    history = [sheet_diagnostics(model)]
-    wall, steps = 0.0, 0
-    next_output = case["every"]
+    history = [diagnostics(model)]
+    wall, steps, cell_steps = 0.0, 0, 0
+    next_output = min(case["every"], case["t_end"])
     while model.time < case["t_end"] * (1 - 1e-12):
         start = time.perf_counter()
         if refined and steps % args.regrid_every == 0 and steps > 0:
@@ -92,14 +112,16 @@ def run(case: dict, *, refined: bool, args: argparse.Namespace) -> dict:
         model.step(dt)
         wall += time.perf_counter() - start
         steps += 1
+        cell_steps += history[-1]["leaf_cells"]  # as of the last output
         if model.time >= next_output * (1 - 1e-12):
-            history.append(sheet_diagnostics(model))
-            next_output += case["every"]
+            history.append(diagnostics(model))
+            next_output = min(next_output + case["every"], case["t_end"])
     return {
         "model": model,
         "history": history,
         "steps": steps,
         "wall_per_step": wall / max(steps, 1),
+        "wall_per_cell": wall / max(cell_steps, 1),
         "patches": len(model.hierarchy.patches),
     }
 
@@ -145,10 +167,35 @@ def plot_flux(results: dict) -> None:
     ax.legend()
 
 
+def compare(refined: list[dict], uniform: list[dict]) -> None:
+    """Print psi and the O-points of both runs at each output and the largest differences."""
+    print(
+        f"\n{'t':>6s} {'psi ref.':>9s} {'psi uni.':>9s} {'O ref.':>6s} {'O uni.':>6s}"
+    )
+    for a, b in zip(refined, uniform, strict=True):
+        print(
+            f"{a['time']:6.2f} {a['psi']:9.5f} {b['psi']:9.5f} "
+            f"{a['o_points']:6d} {b['o_points']:6d}"
+        )
+    change = max(abs(b["psi"] - uniform[0]["psi"]) for b in uniform)
+    pairs = list(zip(refined, uniform, strict=True))
+    flux = max(abs(a["psi"] - b["psi"]) for a, b in pairs)
+    points = max(abs(a["o_points"] - b["o_points"]) for a, b in pairs)
+    print(
+        f"psi: refined - uniform at most {flux:.2e}, "
+        f"{100 * flux / max(change, 1e-300):.1f} % of the uniform run's change {change:.2e}; "
+        f"O-points: at most {points} apart"
+    )
+
+
 def main() -> None:
     """Run the case refined and uniform, print the comparison, plot."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--production", action="store_true")
+    size = parser.add_mutually_exclusive_group()
+    size.add_argument(
+        "--plasmoids", action="store_true", help="several islands at S = 2e4 (minutes)"
+    )
+    size.add_argument("--production", action="store_true", help="S = 4e4 (hours)")
     parser.add_argument(
         "--no-uniform", action="store_true", help="skip the uniform run"
     )
@@ -162,7 +209,9 @@ def main() -> None:
     parser.add_argument("--output", help="write the histories and costs to this JSON")
     parser.add_argument("--no-plot", action="store_true")
     args = parser.parse_args()
-    case = dict(PRODUCTION if args.production else QUICK)
+    case = dict(
+        PRODUCTION if args.production else PLASMOIDS if args.plasmoids else QUICK
+    )
     if args.t_end is not None:
         case["t_end"] = args.t_end
 
@@ -176,24 +225,23 @@ def main() -> None:
     if rank == 0:
         print(
             f"{'run':10s} {'cells':>8s} {'patches':>8s} {'steps':>6s} "
-            f"{'ms/step':>8s} {'psi':>9s} {'O-points':>8s}"
+            f"{'ms/step':>8s} {'us/cell':>8s} {'psi':>9s} {'O-points':>8s} "
+            f"{'energy':>8s} {'div B':>8s}"
         )
         for name, result in results.items():
             last = result["history"][-1]
+            energy = np.array([h["energy"] for h in result["history"]])
+            drift = np.max(np.abs(energy / energy[0] - 1.0))
+            divergence = max(h["divergence"] for h in result["history"])
             print(
                 f"{name:10s} {result['leaf_cells']:8d} {result['patches']:8d} "
                 f"{result['steps']:6d} {1e3 * result['wall_per_step']:8.1f} "
-                f"{last['psi']:9.5f} {last['o_points']:8d}"
+                f"{1e6 * result['wall_per_cell']:8.2f} "
+                f"{last['psi']:9.5f} {last['o_points']:8d} "
+                f"{drift:8.1e} {divergence:8.1e}"
             )
         if "uniform" in results:
-            a = np.array([h["psi"] for h in results["refined"]["history"]])
-            b = np.array([h["psi"] for h in results["uniform"]["history"]])
-            n = min(a.size, b.size)
-            growth = np.max(np.abs(b[:n] - b[0]))
-            print(
-                f"psi: refined - uniform at most {np.max(np.abs(a[:n] - b[:n])):.2e} "
-                f"(the uniform run's change {growth:.2e})"
-            )
+            compare(results["refined"]["history"], results["uniform"]["history"])
     if args.output and rank == 0:
         summary = {
             name: {k: v for k, v in result.items() if k != "model"}

@@ -19,8 +19,17 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mpiarray joins the `spatial` extra.
 - The operators on patches ask patchwork for its symmetric coarse-fine faces, no longer its default.
 
+### Fixed
+
+- `harris_sheets` returns a periodic potential. The tails of wide sheets and of their seed differed
+  between the two sides of the box, so runs lost mass and energy (1e-6 of it in 40 steps for a
+  sheet of 0.08 in a box of 2).
+
 ### Added
 
+- `examples/plasmoid_reconnection.py --plasmoids`: several islands at S = 2e4 on regridded patches
+  against the uniform mesh; the example also prints the drift of the energy, div B and the time
+  per cell.
 - A Profiling section in the docs, with `MHD2D` on three levels and a regrid from 1 to 64 ranks
   (`benchmarks/mhd_amr.py`, `profiling/mhd_amr.toml`), and an `mpi` extra (mpi4py).
 - `HallThruster1D(source=...)`: a prescribed pair source (`PrescribedSource`, `CosineSource`)
