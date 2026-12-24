@@ -79,7 +79,11 @@ for row in rows:
 
 
 with plasma_plots.figure(
-    1, 2, title="Sputter wind of titanium into argon at 1 Pa, cold atoms"
+    2,
+    1,
+    figsize=(6.4, 7.5),
+    sharex=True,
+    title="Sputter wind of titanium into argon at 1 Pa, cold atoms",
 ) as fig:
     fig[0].plot(
         CURRENTS, [r["constant_eta"] for r in rows], marker="s", label="constant"
@@ -101,3 +105,5 @@ with plasma_plots.figure(
     fig[1].set_ylabel("argon density over the filling density")
     fig[1].set_title("rarefaction")
     fig[1].legend()
+    for ax in fig:
+        ax.label_outer()

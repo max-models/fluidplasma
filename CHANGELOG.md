@@ -7,7 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The figures of the examples stack their panels in one column, so they read on a phone.
+- The figures of the examples and tutorials stack their panels in one column, so they read on a
+  phone.
 - Renamed from carafe to fluidplasma (`import fluidplasma`; environment variables `FLUIDPLASMA_*`).
 - Split into three packages: the global models (`GlobalModel`, `Magnetron`, `IonizationRegion`,
   `RFDriver`, `Neutralizer`, reactions, species, the OpenCR sets) moved to globalplasma, the
