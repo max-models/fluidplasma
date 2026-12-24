@@ -215,7 +215,7 @@ ax.set_ylim(0, 1)
 ax.legend()
 
 # the field and the absorbed power of one driver
-fig, axes = plt.subplots(1, 2, figsize=(9, 4), sharey=True)
+fig, axes = plt.subplots(2, 1, figsize=(5, 9), sharex=True, sharey=True)
 b_x, b_y = one.magnetic_field
 window = (np.abs(one.x) < 0.2)[:, None] & ((one.y > -0.02) & (one.y < 0.43))[None, :]
 xs, ys = one.x[np.abs(one.x) < 0.2], one.y[(one.y > -0.02) & (one.y < 0.43)]
@@ -227,6 +227,6 @@ for ax, values, title in (
     data = values[window].reshape(shape).T
     image = ax.pcolormesh(xs * 100, ys * 100, data * (1e4 if "G" in title else 1.0))
     fig.colorbar(image, ax=ax, label=title)
-    ax.set_xlabel("x [cm]")
+    ax.set_ylabel("y [cm]")
     ax.set_aspect("equal")
-axes[0].set_ylabel("y [cm]")
+axes[-1].set_xlabel("x [cm]")

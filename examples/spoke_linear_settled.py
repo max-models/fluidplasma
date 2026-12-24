@@ -1,6 +1,6 @@
-"""Settled 1D state and its linear spectrum.
+"""Settled state spectrum.
 
-Relaxes the y-uniform 1D state of Boeuf's DC magnetron for a long time (the gas time is 50 us,
+The settled 1D state and its linear spectrum. Relaxes the y-uniform 1D state of Boeuf's DC magnetron for a long time (the gas time is 50 us,
 so about 100 us) with a chosen anomalous frequency and anode closure, saves it, and prints
 the Jacobian eigenvalues per azimuthal mode with the responses frozen one at a time
 (none, ``temperature``, ``ionization``, ``ionization_frequency``, the consistent form).

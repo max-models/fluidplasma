@@ -1,7 +1,8 @@
-"""Gradient-drift instability with kinetic ions.
+"""Kinetic gradient-drift instability.
 
-The local dispersion relation of :mod:`fluidplasma.dispersion` at the parameters of the
-ionisation region of a DC magnetron, in three views:
+The gradient-drift instability with kinetic ions: the local dispersion relation of
+:mod:`fluidplasma.dispersion` at the parameters of the ionisation region of a DC magnetron,
+in three views:
 
 1. growth rate and phase speed against the wavenumber, cold against kinetic ions: the fast
    mode sits in the cold limit (``zeta ~ 25 i``), ion kinetics only matter near marginality;
@@ -18,7 +19,7 @@ import numpy as np
 from fluidplasma.dispersion import ColdIons, KineticIons, LocalDispersion, Plasma
 from fluidplasma.driftfluid2d import boeuf_dispersion_roots
 
-fig, axes = plt.subplots(1, 3, figsize=(12, 3.6))
+fig, axes = plt.subplots(3, 1, figsize=(6.4, 10))
 
 # 1. k scan, cold against kinetic ions
 plasma = Plasma(1e16, -1e4, 0.05, 3.0, -3e-3)

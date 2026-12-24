@@ -169,7 +169,10 @@ print(
 )
 
 with plasma_plots.figure(
-    1, 3, title="Sputtered titanium into argon at 1 Pa, cold atoms"
+    3,
+    1,
+    figsize=(6.4, 11),
+    title="Sputtered titanium into argon at 1 Pa, cold atoms",
 ) as fig:
     profile.plasma.plot.profiles(x="x", over="current", ax=fig[0])
     fig[0].set_title("argon in front of the target")

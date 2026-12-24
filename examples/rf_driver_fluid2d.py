@@ -235,7 +235,7 @@ print(
 # --- figures ------------------------------------------------------------------------------
 r, z = grid.x, grid.y
 keep_r, keep_z = r < DRIVER_RADIUS, (z > 0) & (z < DRIVER_END)
-fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), sharey=True)
+fig, axes = plt.subplots(3, 1, figsize=(6.4, 9), sharex=True, sharey=True)
 panels = [
     (plasma.electron_density, "n_e in its field (m⁻³)"),
     (plasma.electron_temperature, "T_e (eV)"),
@@ -245,10 +245,10 @@ for ax, (values, title) in zip(axes, panels, strict=True):
     mesh = ax.pcolormesh(
         z[keep_z] * 100, r[keep_r] * 100, values[np.ix_(keep_r, keep_z)], shading="auto"
     )
-    ax.set_xlabel("z (cm)")
+    ax.set_ylabel("r (cm)")
     ax.set_title(title, loc="left")
     fig.colorbar(mesh, ax=ax)
-axes[0].set_ylabel("r (cm)")
+axes[-1].set_xlabel("z (cm)")
 fig.tight_layout()
 
 fig, ax = plt.subplots(figsize=(6, 3.5))

@@ -50,7 +50,9 @@ print(
 profiles = state.to_dataset()
 profiles = profiles.assign_coords(x=profiles.x * 1e3)
 profiles.x.attrs.update(long_name="x", units="mm")
-with plasma_plots.figure(1, 3, figsize=(12, 3.6)) as fig:
+with plasma_plots.figure(3, 1, figsize=(6.4, 9), sharex=True) as fig:
     profiles.density.plasma.plot.profiles(x="x", over="species", ax=fig[0])
     profiles.electron_temperature.plasma.plot.lineout(ax=fig[1])
     profiles.potential.plasma.plot.lineout(ax=fig[2])
+    for ax in fig:
+        ax.label_outer()
