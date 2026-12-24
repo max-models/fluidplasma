@@ -142,6 +142,8 @@ _FLUX_ROWS = ((0, 1, 2, 3, 4, 6), (0, 2, 1, 3, 4, 6))
 _WALL_ROWS = [0, 2, 3, 4, 6]
 #: Relative size below which the HLLD star-state denominator counts as zero.
 _DEGENERATE = 1.0e-12
+#: The jump of a potential across a periodic box, over its range, that `set_state` removes.
+_PERIODIC_JUMP = 1.0e-10
 
 Value = float | np.ndarray | Callable[..., Any]
 
@@ -364,6 +366,92 @@ def _wall_nodes(array: np.ndarray, axis: int, lower: bool, upper: bool) -> None:
         wall = moved[n - h - 1].copy()
         for k in range(1, h + 1):
             moved[n - h - 1 + k] = 2.0 * wall - moved[n - h - 1 - k]
+
+
+def _match_periodic_sides(
+    hierarchy: AMRHierarchy,
+    potentials: Mapping[str, list[np.ndarray]],
+    nodal: Mapping[str, tuple[bool, ...]],
+) -> None:
+    """Give the nodes on both sides of every periodic axis one value, in place (collective).
+
+    ``potentials`` holds, by component, the values on each of the rank's patches
+    (``hierarchy.local_patches``), and ``nodal`` the axes along which the component's
+    points are nodes: only there do the two sides of the box hold copies of the same
+    points. The upper side takes the values of the lower one, level by level where both
+    sides have a patch. With copies that differ, the fluxes through the periodic face
+    would differ and the run would lose mass, momentum and energy.
+
+    Raises a ``ValueError``, the same on every rank, for values that are not finite and
+    for a jump above `_PERIODIC_JUMP` of the range (the largest of the components) that is
+    not rounding either.
+    """
+    comm = hierarchy.comm
+    patches = hierarchy.local_patches
+    value_range = magnitude = 0.0
+    for name, values in potentials.items():
+        limits = [(float(np.min(v)), float(np.max(v))) for v in values]
+        low, high = np.array(
+            [pair for part in comm.allgather(limits) for pair in part]
+        ).T
+        if not (np.all(np.isfinite(low)) and np.all(np.isfinite(high))):
+            raise ValueError(
+                f"the vector potential {name} has values that are not finite"
+            )
+        value_range = max(value_range, float(high.max() - low.min()))
+        magnitude = max(magnitude, float(high.max()), float(-low.min()))
+    # the values of a constant or of a large offset carry the rounding of |A|, not of the range
+    allowed = max(_PERIODIC_JUMP * value_range, 16.0 * np.finfo(float).eps * magnitude)
+    rank = comm.Get_rank()
+    for name, values in potentials.items():
+        points = nodal[name]
+        for axis, periodic in enumerate(hierarchy.periodic):
+            if not (periodic and points[axis]):
+                continue
+            across = [other for other in range(hierarchy.ndim) if other != axis]
+
+            def block(patch: Patch, across=across, points=points) -> tuple[slice, ...]:
+                """The patch's points in the plane of the face."""
+                return tuple(
+                    slice(patch.box[a][0], patch.box[a][1] + points[a]) for a in across
+                )
+
+            planes = [
+                (patch.level, block(patch), np.take(v, 0, axis=axis))
+                for patch, v in zip(patches, values, strict=True)
+                if patch.box[axis][0] == 0 and patch.ranks[0] == rank
+            ]
+            lower: dict[int, np.ndarray] = {}
+            for part in comm.allgather(planes):
+                for level, where, plane in part:
+                    if level not in lower:
+                        cells = hierarchy.level_shape(level)
+                        lower[level] = np.full(
+                            [cells[a] + points[a] for a in across], np.nan
+                        )
+                    lower[level][where] = plane
+            jump = 0.0
+            upper = []
+            for patch, v in zip(patches, values, strict=True):
+                cells = hierarchy.level_shape(patch.level)[axis]
+                if patch.box[axis][1] != cells or patch.level not in lower:
+                    continue
+                side = np.moveaxis(v, axis, 0)[-1]  # a view
+                wanted = lower[patch.level][block(patch)]
+                both = np.isfinite(wanted)  # NaN: no patch of this level there
+                if both.any():
+                    jump = max(jump, float(np.max(np.abs(side - wanted)[both])))
+                    upper.append((side, wanted, both))
+            jump = max(comm.allgather(jump))
+            if jump > allowed:
+                raise ValueError(
+                    f"the vector potential {name} is not periodic along {'xyz'[axis]}: it "
+                    f"jumps by {jump:.3g} between the two sides of the box (its range is "
+                    f"{value_range:.3g}); give a uniform field as mean_field, not as a "
+                    "potential"
+                )
+            for side, wanted, both in upper:
+                side[both] = wanted[both]
 
 
 # The model -----------------------------------------------------------------------#
@@ -723,12 +811,25 @@ class MHD2D:
         ``velocity`` is a function returning the three components, or a tuple of
         three values. The in-plane field is ``mean_field`` plus the curl of
         ``vector_potential``; ``bz`` is the out-of-plane field.
+
+        Along a periodic axis the potential must be periodic too: a jump between the two
+        sides of the box above 1e-10 of its range is a ``ValueError`` (give a uniform
+        field as ``mean_field``), which leaves the state as it was; a smaller one is removed.
         """
         hierarchy = self.hierarchy
         gamma = self.gamma
-        for patch in hierarchy.local_patches:
+        potentials = [
+            np.array(
+                self._evaluate(
+                    vector_potential,
+                    *patch.local_node_coordinates(hierarchy, self.potential),
+                )
+            )
+            for patch in hierarchy.local_patches
+        ]
+        _match_periodic_sides(hierarchy, {"A_z": potentials}, {"A_z": (True, True)})
+        for patch, az in zip(hierarchy.local_patches, potentials, strict=True):
             x, y = patch.local_cell_centers(hierarchy, self.names["density"])
-            xn, yn = patch.local_node_coordinates(hierarchy, self.potential)
             rho = self._evaluate(density, x, y)
             if callable(velocity):
                 u, v, w = (np.broadcast_to(c, x.shape) for c in velocity(x, y))
@@ -739,7 +840,6 @@ class MHD2D:
             p = self._evaluate(pressure, x, y)
             if np.any(rho <= 0.0) or np.any(p <= 0.0):
                 raise ValueError("the density and the pressure must be positive")
-            az = self._evaluate(vector_potential, xn, yn)
             # the state is built on the host (a user's function takes NumPy
             # coordinates) and lands on the backend of the fields here
             patch.field(self.potential).local[...] = az
