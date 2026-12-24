@@ -156,7 +156,7 @@ print(f"{time.perf_counter() - start:.0f} s")
 power, reference, coupled = results[-1]
 state = coupled.neutrals
 r, z = grid.x * 100, grid.y * 100
-fig, axes = plt.subplots(1, 4, figsize=(15, 3.4), sharey=True)
+fig, axes = plt.subplots(4, 1, figsize=(6.4, 11), sharex=True, sharey=True)
 panels = [
     (state.densities["H2"], "n_H2 (m⁻³)"),
     (state.densities["H"], "n_H (m⁻³)"),
@@ -165,22 +165,22 @@ panels = [
 ]
 for ax, (values, title) in zip(axes, panels, strict=True):
     mesh = ax.pcolormesh(z, r, values, shading="auto")
-    ax.set_xlabel("z (cm)")
+    ax.set_ylabel("r (cm)")
     ax.set_title(f"{title}, {power / 1e3:.0f} kW", loc="left")
     fig.colorbar(mesh, ax=ax)
-axes[0].set_ylabel("r (cm)")
+axes[-1].set_xlabel("z (cm)")
 fig.tight_layout()
 
-fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.6))
+fig, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 7), sharex=True)
 kw = [p / 1e3 for p, _, _ in results]
 for name, style in (("H2", "-o"), ("H", "-s")):
-    left.plot(
+    top.plot(
         kw,
         [c.neutrals.mean(c.neutrals.densities[name]) / fill for _, _, c in results],
         style,
         label=name,
     )
-    right.plot(
+    bottom.plot(
         kw,
         [
             c.neutrals.mean(c.neutrals.temperatures[name]) / KELVIN
@@ -189,7 +189,7 @@ for name, style in (("H2", "-o"), ("H", "-s")):
         style,
         label=name,
     )
-left.plot(
+top.plot(
     kw,
     [
         c.neutrals.mean(c.neutrals.densities["H"] + c.neutrals.densities["H2"]) / fill
@@ -198,12 +198,11 @@ left.plot(
     "-^",
     label="H + H2",
 )
-left.set_xlabel("absorbed power (kW)")
-left.set_ylabel("mean density / fill")
-left.set_title("the gas thins as the power rises", loc="left")
-left.legend(frameon=False)
-right.set_xlabel("absorbed power (kW)")
-right.set_ylabel("mean temperature (K)")
-right.set_title("and heats, the atoms most", loc="left")
-right.legend(frameon=False)
+top.set_ylabel("mean density / fill")
+top.set_title("the gas thins as the power rises", loc="left")
+top.legend(frameon=False)
+bottom.set_xlabel("absorbed power (kW)")
+bottom.set_ylabel("mean temperature (K)")
+bottom.set_title("and heats, the atoms most", loc="left")
+bottom.legend(frameon=False)
 fig.tight_layout()

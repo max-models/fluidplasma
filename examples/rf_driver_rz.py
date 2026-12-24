@@ -219,7 +219,7 @@ print(
 )
 
 # --- figures ----------------------------------------------------------------------
-fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+fig, axes = plt.subplots(2, 1, figsize=(6.4, 7), sharex=True, sharey=True)
 for ax, (name, solution) in zip(axes, prescribed.items(), strict=True):
     density = solution.power_density.T / 1e6
     mesh = ax.pcolormesh(
@@ -227,10 +227,10 @@ for ax, (name, solution) in zip(axes, prescribed.items(), strict=True):
     )
     ax.set_xlim(-0.05, GRID)
     ax.set_ylim(0.0, 0.25)
-    ax.set_xlabel("z (m)")
+    ax.set_ylabel("r (m)")
     ax.set_title(f"absorbed power density, {name} electrons", loc="left")
     fig.colorbar(mesh, ax=ax, label="W/cm³")
-axes[0].set_ylabel("r (m)")
+axes[-1].set_xlabel("z (m)")
 fig.tight_layout()
 
 fig, ax = plt.subplots(figsize=(6, 3.5))

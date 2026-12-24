@@ -1,6 +1,6 @@
-"""The transport budget of a model spoke.
+"""Spoke transport budget.
 
-A density pattern ``n = n_0(x) (1 + 0.3 cos(k y))`` and a potential pattern shifted against
+The transport budget of a model spoke. A density pattern ``n = n_0(x) (1 + 0.3 cos(k y))`` and a potential pattern shifted against
 it by a phase, in the plane of the axial-azimuthal simulations, built so that the electron
 momentum balance holds exactly; :mod:`fluidplasma.transport` then recovers the flux across
 ``B`` term by term: the ``E x B`` flux of the correlated fluctuations (all of it in the
@@ -50,7 +50,7 @@ def spoke(phase: float) -> xr.Dataset:
     return ds
 
 
-fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
+fig, axes = plt.subplots(2, 1, figsize=(6.4, 7.5))
 
 budget = momentum_budget(spoke(0.6), collision_frequency=NU, spoke_modes=4).isel(t=0)
 for name in ("flux", "exb_spoke", "collisional", "stress", "residual"):

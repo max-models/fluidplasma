@@ -21,7 +21,8 @@ equilibrium = Equilibrium.boeuf(np.linspace(3e-3, 0.02, 150))
 m = np.arange(1, 13)
 ky = 2 * np.pi * m / 0.08
 
-fig, axes = plt.subplots(1, 3, figsize=(12, 3.6))
+fig, axes = plt.subplots(3, 1, figsize=(6.4, 10))
+axes[0].sharex(axes[1])  # both against the wavelength
 for options, label in (({}, "drift fluid"), ({"gyroaverage": True}, "gyro-averaged")):
     scan = NonlocalDispersion(equilibrium, **options).scan(ky)
     wavelength = scan["wavelength"] * 1e2
@@ -29,7 +30,8 @@ for options, label in (({}, "drift fluid"), ({"gyroaverage": True}, "gyro-averag
         wavelength, np.nan_to_num(scan["growth_rate"]) * 1e-6, "o-", label=label
     )
     axes[1].plot(wavelength, scan["phase_speed"] * 1e-3, "o-", label=label)
-axes[0].set(xlabel="wavelength (cm)", ylabel="growth rate (1/µs)", title="drift branch")
+axes[0].set(ylabel="growth rate (1/µs)", title="drift branch")
+axes[0].tick_params(labelbottom=False)
 axes[0].legend()
 axes[1].axhline(8.0, color="gray", ls=":", label="Boeuf's PIC")
 axes[1].set(xlabel="wavelength (cm)", ylabel="phase speed (km/s)", title="+E x B")

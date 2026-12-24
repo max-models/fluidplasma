@@ -107,6 +107,7 @@ ini_options.markers = [ "convergence: an order-of-accuracy test of a method card
 [tool.coverage]
 run.omit = [ "*/tests/*", "*/kernels/*/*_pyccel.py" ]
 run.source = [ "fluidplasma" ]
+report.fail_under = 95
 report.show_missing = true
 
 # PRs to devel test against the devel branches of the max-models packages (pinned in
