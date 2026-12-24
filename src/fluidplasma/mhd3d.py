@@ -1204,7 +1204,7 @@ def harris_sheets_3d(
     lx, ly, lz = x1 - x0, y1 - y0, z1 - z0
     sheets = _HarrisProfile((y0, y1), width, beta)
     nx, _, nz = hierarchy.level_shape(0)
-    modes = [tuple(mode) for mode in modes]
+    modes = [(m, n) for m, n in modes]
     for m, n in modes:
         if not (isinstance(m, Integral) and isinstance(n, Integral)) or m == 0:
             raise ValueError(
