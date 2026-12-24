@@ -26,7 +26,10 @@ jobs:
     with:
       extras: docs
       pyodide: true
-      pre-build: uv run python docs/tools/examples.py
+      # the full examples, then the profiling runs and their section (profiling/profiling.yaml)
+      pre-build: |
+        uv run python docs/tools/examples.py
+        make profiling PYTHON=.venv/bin/python
       smoke-paths: |
         getting-started/installation/index.html
         getting-started/live-demo/index.html
@@ -41,6 +44,8 @@ jobs:
         full-examples/index.html
         full-examples/argon-discharge-1d/index.html
         full-examples/sputter-wind-gas-dynamics/index.html
+        profiling/index.html
+        profiling/mhd-amr/index.html
         numerics/index.html
         numerics/fluid1d/index.html
         numerics/spatial-inductive3d/index.html

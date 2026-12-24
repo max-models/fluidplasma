@@ -8,3 +8,8 @@ public/tutorials/
 src/content/docs/tutorials/*.mdx
 public/full-examples/
 src/content/docs/full-examples/
+
+# written by `scope-profiler site --section profiling`
+src/content/docs/profiling/
+public/profiling/
+src/components/scope-profiler/

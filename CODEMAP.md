@@ -55,6 +55,7 @@ src/fluidplasma/
 examples/              full example scripts (become docs pages), data/ holds CSV inputs
 tutorials/             Jupyter tutorials (become docs pages)
 benchmarks/            timing and accuracy evidence scripts with their JSON results
+profiling/             the Profiling section of the docs: job case files, manifest, fetch script
 docs/                  Astro/Starlight site; tools/examples.py, hero.py, src/components/fluidplasma_demo.py
 rules/                 GitHub branch-protection rulesets for devel and main (JSON)
 ```
@@ -192,7 +193,9 @@ from these cards.
   .github/workflows/pyodide.yml).
 - benchmarks/: scripts that time or verify (GasDynamics step, GPU step of MHD2D/MHD3D and
   the gas window, 3D field against NGSolve references) with their stored JSON output; not
-  part of the test suite.
+  part of the test suite, except `mhd_amr.py` (MHD2D on three levels under scope-profiler).
+- profiling/: `mhd_amr.toml` runs `benchmarks/mhd_amr.py` over rank counts (`scope-profiler jobs`),
+  `make profiling` fetches the uploaded runs and writes the Profiling section of the docs.
 - CI (.github/workflows): pytest, static analysis, docs, pyodide, release.
 
 ## Conventions and gotchas

@@ -4,13 +4,16 @@ description: How this documentation site is built from Markdown pages, Jupyter t
 ---
 
 The site in `docs/` is built with [Astro](https://astro.build/) and
-[Starlight](https://starlight.astro.build/). It has three kinds of pages:
+[Starlight](https://starlight.astro.build/). It has these kinds of pages:
 
 - **Hand-written pages** in `docs/src/content/docs/`, as Markdown or MDX.
 - **Tutorials**, converted from the Jupyter notebooks in `tutorials/` by `starlight-notebooks`.
   Each notebook is executed and its outputs (text, images, tables) are written into an MDX page.
 - **Full examples**, built from Python scripts in `examples/` by `docs/tools/examples.py`.
   Each page shows the module docstring, the complete source file, and its Matplotlib plots.
+- **Profiling**, written by `scope-profiler site` from `profiling/profiling.yaml` and the runs in
+  [max-models/profiling-catalog](https://github.com/max-models/profiling-catalog). Without
+  network, or before the first run, its pages say that there are no runs yet.
 - **API reference**, generated from the docstrings by
   [starlight-pydocs](https://ewels.github.io/starlight-pydocs/), one page per module.
 
@@ -31,6 +34,7 @@ change them there, and update the version in `docs/package.json` and
 make docs-install     # npm packages and the Python docs extra
 make docs-notebooks   # execute tutorials/*.ipynb and convert them to pages
 make docs-examples    # run examples/*.py and publish their plots
+make profiling        # fetch the profiling runs and write their pages
 make docs-dev         # live preview at http://localhost:4321/fluidplasma/
 make docs-build       # the static site in docs/dist, as in CI
 make docs-preview     # serve docs/dist

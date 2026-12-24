@@ -1,0 +1,30 @@
+# Strong scaling of a step of MHD2D on three levels, and of a regrid (benchmarks/mhd_amr.py):
+# the Orszag-Tang vortex on 512 x 512 base cells, refined on the current density.
+#
+#   scope-profiler jobs run profiling/mhd_amr.toml --upload            # on a cluster: SLURM jobs
+#   scope-profiler jobs run profiling/mhd_amr.toml --scheduler dry-run
+#
+# --upload pushes every finished run to the profiling catalogue, where the Profiling section of
+# the docs picks it up (profiling.yaml), and starts a docs build ([store] below).
+
+[case]
+label = "mhd_amr"
+name = "MHD on three levels, strong scaling"
+description = "Steps of MHD2D (Orszag-Tang) on three levels refined on the current, and a regrid."
+command = ["python", "{case_dir}/mhd_amr.py", "--profile-out", "{profile}", "{args}"]
+inputs = ["../benchmarks/mhd_amr.py"]
+env = { OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1" }
+
+[[launch]]
+ntasks = [1, 2, 4, 8, 16, 32, 64]
+args = ["--n", "512", "--levels", "2", "--steps", "10"]
+sbatch = { time = "00:20:00" }
+
+[store]
+url = "https://github.com/max-models/profiling-catalog.git"
+path = "fluidplasma/{label}"
+# The catalogue is public: host names and private paths are left out of the packaged metadata.
+public = true
+# Rebuild the docs after every push, so the Profiling section shows the new run at once (needs a
+# logged-in `gh`; without one the run is pushed anyway and the next docs build shows it).
+after_push = ["gh workflow run docs.yml -R max-models/fluidplasma --ref devel"]

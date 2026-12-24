@@ -1,0 +1,27 @@
+# The Profiling section of the docs: `make profiling` fetches the runs (fetch_data.sh) and writes
+# the pages with `scope-profiler site profiling/profiling.yaml -o docs --section profiling`.
+# The runs come from max-models/profiling-catalog, where `scope-profiler jobs run <case>.toml
+# --upload` puts them; every uploaded folder is an execution of its case, so new runs need no
+# change here. Keys: https://max-models.github.io/scope-profiler/reference/cli/#scope-profiler-site
+title: Profiling
+description: Profiling runs of fluidplasma, with the regions of fluidplasma, patchwork and cunumpy.
+base: /fluidplasma
+
+cases:
+  - id: mhd-amr
+    title: MHD on three levels
+    description: >-
+      The Orszag-Tang vortex with MHD2D on three levels refined on the current density, from 1 to
+      64 ranks: steps of a fixed size (mhd_amr.steps), one regrid (mhd_amr.regrid) and the step
+      after it, which builds the halo schedules again (mhd_amr.first_step).
+    tags: [cpu, mpi, strong-scaling, amr, mhd]
+    scaling: strong
+    # facts of each run in the runs table, from the run_metadata.json the script writes
+    columns: [n_cell, levels, patches, leaf_cells]
+    code:
+      - path: ../benchmarks/mhd_amr.py
+        url: https://github.com/max-models/fluidplasma/blob/devel/benchmarks/mhd_amr.py
+      - path: mhd_amr.toml
+        url: https://github.com/max-models/fluidplasma/blob/devel/profiling/mhd_amr.toml
+    executions:
+      path: "data/fluidplasma/mhd_amr/{execution}/run*/profiling_data.h5"

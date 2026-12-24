@@ -21,6 +21,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A Profiling section in the docs, with `MHD2D` on three levels and a regrid from 1 to 64 ranks
+  (`benchmarks/mhd_amr.py`, `profiling/mhd_amr.toml`), and an `mpi` extra (mpi4py).
 - `HallThruster1D(source=...)`: a prescribed pair source (`PrescribedSource`, `CosineSource`)
   in place of the neutrals and the electron-impact chemistry, ions born at rest and electrons at
   a given temperature, with `collisions=False` for collisionless electrons and `wall_loss=None`.

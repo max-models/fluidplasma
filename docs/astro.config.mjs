@@ -40,6 +40,7 @@ export default defineDocs({
 		{ label: 'Tutorials', link: '/tutorials/' },
 		{ label: 'Full examples', link: '/full-examples/' },
 		{ label: 'Numerics', link: '/numerics/' },
+		{ label: 'Profiling', link: '/profiling/' },
 		{ label: 'Development', link: '/development/docs/' },
 		{ label: 'API', link: '/api/fluidplasma/' },
 	],
@@ -59,6 +60,11 @@ export default defineDocs({
 		{
 			label: 'Full examples',
 			items: [{ autogenerate: { directory: 'full-examples' } }],
+		},
+		{
+			label: 'Profiling',
+			// written by `make profiling` (scope-profiler site) from profiling/profiling.yaml
+			items: [{ autogenerate: { directory: 'profiling', collapsed: true } }],
 		},
 		{
 			label: 'Development',
