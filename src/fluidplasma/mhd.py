@@ -368,6 +368,59 @@ def _wall_nodes(array: np.ndarray, axis: int, lower: bool, upper: bool) -> None:
             moved[n - h - 1 + k] = 2.0 * wall - moved[n - h - 1 - k]
 
 
+def _face_blocks(
+    hierarchy: AMRHierarchy, patch: Patch, points: tuple[bool, ...], axis: int
+) -> list[tuple[tuple, tuple]]:
+    """Where ``patch`` touches the two sides of ``axis``: its own index and that in `_periodic_faces`."""
+    lower, upper = patch.box[axis]
+    result = []
+    for side, touches in (
+        (0, lower == 0),
+        (-1, upper == hierarchy.level_shape(patch.level)[axis]),
+    ):
+        if touches:
+            own: list = [slice(None)] * hierarchy.ndim
+            there: list = [
+                slice(lo, hi + on_nodes)
+                for (lo, hi), on_nodes in zip(patch.box, points, strict=True)
+            ]
+            own[axis] = there[axis] = side
+            result.append((tuple(own), tuple(there)))
+    return result
+
+
+def _periodic_faces(
+    hierarchy: AMRHierarchy,
+    values: list[np.ndarray],
+    points: tuple[bool, ...],
+    axis: int,
+) -> dict[int, np.ndarray]:
+    """The values on the two sides of ``axis`` by level, on every rank (collective).
+
+    Each array covers the whole face, with two entries along ``axis`` (the lower and the
+    upper side), and is NaN where the level has no patch.
+    """
+    rank = hierarchy.comm.Get_rank()
+    pieces = [
+        (patch.level, there, v[own])
+        for patch, v in zip(hierarchy.local_patches, values, strict=True)
+        if patch.ranks[0] == rank
+        for own, there in _face_blocks(hierarchy, patch, points, axis)
+    ]
+    faces: dict[int, np.ndarray] = {}
+    for part in hierarchy.comm.allgather(pieces):
+        for level, there, piece in part:
+            if level not in faces:
+                cells = hierarchy.level_shape(level)
+                shape = [
+                    n + on_nodes for n, on_nodes in zip(cells, points, strict=True)
+                ]
+                shape[axis] = 2
+                faces[level] = np.full(shape, np.nan)
+            faces[level][there] = piece
+    return faces
+
+
 def _match_periodic_sides(
     hierarchy: AMRHierarchy,
     potentials: Mapping[str, list[np.ndarray]],
@@ -379,7 +432,7 @@ def _match_periodic_sides(
     (``hierarchy.local_patches``), and ``nodal`` the axes along which the component's
     points are nodes: only there do the two sides of the box hold copies of the same
     points. The upper side takes the values of the lower one, level by level where both
-    sides have a patch. With copies that differ, the fluxes through the periodic face
+    sides have a patch; at the corners all copies of a node take the same value. With copies that differ, the fluxes through the periodic face
     would differ and the run would lose mass, momentum and energy.
 
     Raises a ``ValueError``, the same on every rank, for values that are not finite and
@@ -387,7 +440,6 @@ def _match_periodic_sides(
     not rounding either.
     """
     comm = hierarchy.comm
-    patches = hierarchy.local_patches
     value_range = magnitude = 0.0
     for name, values in potentials.items():
         limits = [(float(np.min(v)), float(np.max(v))) for v in values]
@@ -402,56 +454,41 @@ def _match_periodic_sides(
         magnitude = max(magnitude, float(high.max()), float(-low.min()))
     # the values of a constant or of a large offset carry the rounding of |A|, not of the range
     allowed = max(_PERIODIC_JUMP * value_range, 16.0 * np.finfo(float).eps * magnitude)
-    rank = comm.Get_rank()
-    for name, values in potentials.items():
-        points = nodal[name]
-        for axis, periodic in enumerate(hierarchy.periodic):
-            if not (periodic and points[axis]):
-                continue
-            across = [other for other in range(hierarchy.ndim) if other != axis]
-
-            def block(patch: Patch, across=across, points=points) -> tuple[slice, ...]:
-                """The patch's points in the plane of the face."""
-                return tuple(
-                    slice(patch.box[a][0], patch.box[a][1] + points[a]) for a in across
-                )
-
-            planes = [
-                (patch.level, block(patch), np.take(v, 0, axis=axis))
-                for patch, v in zip(patches, values, strict=True)
-                if patch.box[axis][0] == 0 and patch.ranks[0] == rank
-            ]
-            lower: dict[int, np.ndarray] = {}
-            for part in comm.allgather(planes):
-                for level, where, plane in part:
-                    if level not in lower:
-                        cells = hierarchy.level_shape(level)
-                        lower[level] = np.full(
-                            [cells[a] + points[a] for a in across], np.nan
-                        )
-                    lower[level][where] = plane
-            jump = 0.0
-            upper = []
-            for patch, v in zip(patches, values, strict=True):
-                cells = hierarchy.level_shape(patch.level)[axis]
-                if patch.box[axis][1] != cells or patch.level not in lower:
-                    continue
-                side = np.moveaxis(v, axis, 0)[-1]  # a view
-                wanted = lower[patch.level][block(patch)]
-                both = np.isfinite(wanted)  # NaN: no patch of this level there
-                if both.any():
-                    jump = max(jump, float(np.max(np.abs(side - wanted)[both])))
-                    upper.append((side, wanted, both))
-            jump = max(comm.allgather(jump))
-            if jump > allowed:
-                raise ValueError(
-                    f"the vector potential {name} is not periodic along {'xyz'[axis]}: it "
-                    f"jumps by {jump:.3g} between the two sides of the box (its range is "
-                    f"{value_range:.3g}); give a uniform field as mean_field, not as a "
-                    "potential"
-                )
-            for side, wanted, both in upper:
-                side[both] = wanted[both]
+    faces = {
+        (name, axis): _periodic_faces(hierarchy, values, nodal[name], axis)
+        for name, values in potentials.items()
+        for axis in range(hierarchy.ndim)
+        if hierarchy.periodic[axis] and nodal[name][axis]
+    }
+    for (name, axis), levels in faces.items():
+        jump = 0.0
+        for sides in levels.values():
+            difference = np.abs(np.take(sides, 1, axis) - np.take(sides, 0, axis))
+            jump = max(
+                jump, float(np.max(difference[np.isfinite(difference)], initial=0))
+            )
+        if jump > allowed:
+            raise ValueError(
+                f"the vector potential {name} is not periodic along {'xyz'[axis]}: it "
+                f"jumps by {jump:.3g} between the two sides of the box (its range is "
+                f"{value_range:.3g}); give a uniform field as mean_field, not as a "
+                "potential"
+            )
+    for (name, axis), levels in faces.items():
+        for sides in levels.values():
+            # The copies of a node on an edge of the box, up to one per corner, are on the
+            # faces of several axes: each face holds all of them and gives them one value,
+            # whichever of the corners have a patch.
+            for other in range(hierarchy.ndim):
+                if hierarchy.periodic[other] and nodal[name][other]:
+                    copies = np.moveaxis(sides, other, 0)  # a view
+                    copies[0] = np.where(np.isfinite(copies[0]), copies[0], copies[-1])
+                    copies[-1] = copies[0]
+        for patch, values in zip(
+            hierarchy.local_patches, potentials[name], strict=True
+        ):
+            for own, there in _face_blocks(hierarchy, patch, nodal[name], axis):
+                values[own] = levels[patch.level][there]
 
 
 # The model -----------------------------------------------------------------------#

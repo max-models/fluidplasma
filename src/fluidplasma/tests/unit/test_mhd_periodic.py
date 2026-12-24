@@ -102,9 +102,11 @@ def test_a_small_jump_is_removed_and_the_run_conserves(
     model = kind(box(2 if kind is MHD2D else 3))
     set_state(model, stepped(jump, axis), component)
     name = model.potential if kind is MHD2D else model.potential[component]
-    lower, upper = copies(model, name, axis)
+    lower, upper = (side.copy() for side in copies(model, name, axis))
     np.testing.assert_array_equal(upper, lower)
-    assert np.ptp(lower) > 0.1  # the lower side's values, not zeros
+    set_state(model, wave, component)
+    np.testing.assert_array_equal(lower, copies(model, name, axis)[0])
+    set_state(model, stepped(jump, axis), component)
     # without the correction the 2D runs lose 2e-14
     assert drift(model, 10) < 1e-15
 
@@ -149,6 +151,21 @@ def test_rounding_is_no_jump(kind, potential) -> None:
     name = model.potential if kind is MHD2D else model.potential[2]
     lower, upper = copies(model, name, 0)
     np.testing.assert_array_equal(upper, lower)
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+@pytest.mark.parametrize("kind", [MHD2D, MHD3D])
+def test_the_rounding_of_a_large_offset_is_16_epsilons(kind, sign) -> None:
+    offset = sign * 2.0**23
+    model = kind(box(2 if kind is MHD2D else 3))
+
+    def potential(epsilons):
+        jump = epsilons * np.finfo(float).eps * 2.0**23
+        return lambda *at: offset + jump * (at[0] > 1.0 - 1e-12)
+
+    set_state(model, potential(14))
+    with pytest.raises(ValueError, match="not periodic along x"):
+        set_state(model, potential(20))
 
 
 def test_a_component_that_is_only_rounding_is_accepted() -> None:
@@ -234,6 +251,30 @@ def test_finer_patches_at_the_periodic_faces_conserve(kind, side) -> None:
     assert drift(model, 5) < 1e-14
     with pytest.raises(ValueError, match="not periodic along x"):
         set_state(model, stepped(0.01, 0))
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("missing", [None, (0, 0), (0, 1), (1, 0), (1, 1)])
+@pytest.mark.parametrize("kind", [MHD2D, MHD3D])
+def test_all_copies_of_a_corner_are_equal(kind, missing, axis) -> None:
+    ndim = 2 if kind is MHD2D else 3
+    mesh = box(ndim, cells=8)
+    corners = [c for c in np.ndindex(2, 2) if c != missing]
+    for corner in corners:
+        sides = tuple(((0, 4), (12, 16))[c] for c in corner)
+        mesh.add_patch(1, sides + ((4, 12),) * (ndim - 2))
+    model = kind(mesh)
+    set_state(model, stepped(SMALL, axis))
+    name = model.potential if kind is MHD2D else model.potential[2]
+    copies = [
+        patch.field(name).local[tuple(0 if lo == 0 else -1 for lo, _ in patch.box[:2])]
+        for patch in mesh.patches_at_level(1)
+    ]
+    assert len(copies) == len(corners)
+    for copy in copies[1:]:
+        np.testing.assert_array_equal(copy, copies[0])
+    assert model.composite_divergence() < 1e-14
+    assert drift(model, 5) < 1e-14
 
 
 @pytest.mark.skipif(
