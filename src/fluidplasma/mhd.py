@@ -1305,13 +1305,16 @@ def harris_sheets(
     instead of interpolating them from the base level.
 
     ``B_x = tanh((y - y1) / w) - tanh((y - y2) / w) - 1`` (unit field, ``|B_x| = 1`` far
-    from the sheets, the sheets of opposite current), uniform density 1 and the pressure
+    from the sheets, the sheets of opposite current) with the images of the sheets in the
+    neighbouring boxes, so that the potential is periodic, uniform density 1 and the pressure
     of the balance ``p + B_x^2 / 2 = (1 + beta) / 2``, so the Alfvén speed is 1 and the
     Lundquist number of a sheet of the box's length is ``S = Lx / eta``. The sheets are
     perturbed by ``perturbation`` times the box's longest mode in the potential (one
     X-point per sheet) and, with ``noise``, by random modes up to a tenth of the length
     (a seed for plasmoids).
     """
+    if not 0.0 < width < np.inf:
+        raise ValueError(f"width must be positive and finite, got {width}")
     (x0, x1), (y0, y1) = hierarchy.bounds
     lx, ly = x1 - x0, y1 - y0
     first, second = y0 + 0.25 * ly, y0 + 0.75 * ly
@@ -1320,13 +1323,31 @@ def harris_sheets(
     phases = rng.uniform(0.0, 2.0 * np.pi, (2, modes.size))
     amplitudes = noise * rng.standard_normal((2, modes.size)) / modes
 
+    # With the images of the sheets the potential is periodic: a jump between the nodes of
+    # the two sides of the box makes the fluxes through the periodic face differ, and the
+    # run then loses mass and energy.
+    # Their tails fall as exp(-2 d / width): enough of them for round-off at any width.
+    count = 1 + int(np.ceil(20.0 * width / ly))
+    images = ly * np.arange(-count, count + 1)
+
+    def log_cosh(u):
+        return np.logaddexp(u, -u) - np.log(2.0)
+
     def potential(x, y):
-        # B_x = dA/dy; the sheets' B_x has zero mean over y, so A is periodic
-        a = width * (
-            np.log(np.cosh((y - first) / width)) - np.log(np.cosh((y - second) / width))
-        ) - (y - y0)
+        # B_x = dA/dy; the sheets' B_x has zero mean over y, so A is periodic; wrapped, so
+        # that the nodes on both sides of the box get the same value to the last bit
+        x, y = x0 + np.mod(x - x0, lx), y0 + np.mod(y - y0, ly)
+        a = -(y - y0)
+        for shift in images:
+            a = a + width * (
+                log_cosh((y - first - shift) / width)
+                - log_cosh((y - second - shift) / width)
+            )
         for sheet, (centre, sign) in enumerate(((first, 1.0), (second, -1.0))):
-            shape = np.exp(-(((y - centre) / (2.0 * width)) ** 2))
+            shape = sum(
+                np.exp(-(((y - centre - shift) / (2.0 * width)) ** 2))
+                for shift in images
+            )
             wave = perturbation * np.cos(2.0 * np.pi * (x - x0) / lx)
             for mode, phase, amp in zip(
                 modes, phases[sheet], amplitudes[sheet], strict=True
@@ -1336,7 +1357,10 @@ def harris_sheets(
         return a
 
     def pressure(x, y):
-        bx = np.tanh((y - first) / width) - np.tanh((y - second) / width) - 1.0
+        bx = -1.0 + sum(
+            np.tanh((y - first - shift) / width) - np.tanh((y - second - shift) / width)
+            for shift in images
+        )
         return 0.5 * (1.0 + beta) - 0.5 * bx * bx
 
     return {
