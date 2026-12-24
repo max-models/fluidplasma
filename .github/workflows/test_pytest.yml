@@ -45,6 +45,36 @@ jobs:
           flags: python-${{ matrix.python-version }}
           fail_ci_if_error: false
 
+  # The tests that start mpirun, which the jobs above skip: they have no MPI
+  pytest-mpi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install Open MPI
+        run: sudo apt-get update && sudo apt-get install -y openmpi-bin libopenmpi-dev
+
+      - name: Install project
+        run: uv sync --extra test --extra mpi
+
+      - name: Run the MPI tests
+        env:
+          OMP_NUM_THREADS: "1"
+          # Open MPI's UCX cannot open the network card of some runners; on one machine the
+          # shared-memory transport of ob1 is all the tests need
+          OMPI_MCA_pml: ob1
+          OMPI_MCA_osc: ^ucx
+        run: |
+          uv run python -c "from mpi4py import MPI; print(MPI.Get_library_version())"
+          uv run pytest src/fluidplasma/tests/unit/test_mhd_mpi.py src/fluidplasma/tests/unit/test_mhd_profiling.py
+
   # PyPI rejects a release whose metadata has a direct reference (name @ git+...), so a pull
   # request to main fails here instead of the release after the merge.
   no-direct-references:

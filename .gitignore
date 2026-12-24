@@ -178,3 +178,8 @@ README_files/
 
 # Wheels of the live demo, built by starlight-pyodide wheels
 docs/public/pyodide/
+
+# profiling runs: the work folder of `scope-profiler jobs` and the runs fetched for the docs
+_profiling_jobs/
+profiling/data/
+profiling/data.*/

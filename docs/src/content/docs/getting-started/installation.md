@@ -21,6 +21,7 @@ mesh-based models need.
 | ------ | ------------------------------------------------------- |
 | `test` | `pytest` and `coverage`                                 |
 | `docs` | the notebook runner and griffe for the API reference    |
+| `mpi`  | mpi4py, for patches spread over ranks (needs an MPI library) |
 | `dev`  | formatters and linters, plus the `test` and `docs` extras |
 
 ```bash
