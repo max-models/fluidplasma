@@ -1017,7 +1017,7 @@ toml = [
 [[package]]
 name = "cunumpy"
 version = "0.8.0"
-source = { git = "https://github.com/max-models/cunumpy?branch=devel#3444a8be2ada2937f0d008d08dc5c53e52b0ae91" }
+source = { git = "https://github.com/max-models/cunumpy?branch=devel#708a38189e352eec3ea12ae7adb4cda94c261da9" }
 dependencies = [
     { name = "array-api-compat" },
     { name = "maybempi" },
@@ -1473,7 +1473,7 @@ wheels = [
 [[package]]
 name = "gasdynamics"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/gasdynamics?branch=devel#effea47cda840d75388d7dc4138fcd7160593cae" }
+source = { git = "https://github.com/max-models/gasdynamics?branch=devel#4ee144e603def95835fb3c0b344ff01dcec2ede6" }
 dependencies = [
     { name = "cunumpy" },
     { name = "methodcard" },
@@ -1481,6 +1481,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "patchwork-amr" },
+    { name = "plasma-params" },
     { name = "plasmacoll", extra = ["xarray"] },
     { name = "scope-profiler" },
     { name = "xarray", version = "2025.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -1490,12 +1491,13 @@ dependencies = [
 [[package]]
 name = "globalplasma"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/globalplasma?branch=devel#989d55563b099157a810cdf1d2fa39f76ffb22b8" }
+source = { git = "https://github.com/max-models/globalplasma?branch=devel#de264e9c1777ce24e0c51d5b7facdd6c61553a6b" }
 dependencies = [
     { name = "methodcard" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "plasma-params" },
     { name = "plasmacoll", extra = ["xarray"] },
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
@@ -2644,8 +2646,8 @@ dependencies = [
 
 [[package]]
 name = "maybempi"
-version = "0.1.2"
-source = { git = "https://github.com/max-models/maybempi?branch=devel#14f13445cf15fac42b0ba1ebf90d8cd559604774" }
+version = "0.2.0"
+source = { git = "https://github.com/max-models/maybempi?branch=devel#e9307150e88c8a38cddf3bcf2105eabbef94defc" }
 
 [[package]]
 name = "mdit-py-plugins"
@@ -2680,7 +2682,7 @@ wheels = [
 [[package]]
 name = "methodcard"
 version = "0.1.0"
-source = { git = "https://github.com/max-models/methodcard?branch=devel#cc1c7bd98faefc860c3dee8b8843045c69990430" }
+source = { git = "https://github.com/max-models/methodcard?branch=devel#842dcc700f4a8191d1cbe79598bf2ed3078b74a0" }
 dependencies = [
     { name = "griffe" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -2756,8 +2758,8 @@ wheels = [
 
 [[package]]
 name = "mpiarray"
-version = "0.2.1"
-source = { git = "https://github.com/max-models/mpiarray?branch=devel#b10c5c3a1169cdda6952d42465884bda0105bc89" }
+version = "0.3.0"
+source = { git = "https://github.com/max-models/mpiarray?branch=devel#c1306d36ee1e297df60cbf3ca8ad7bb8f348a9b2" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
@@ -2771,27 +2773,6 @@ dependencies = [
 [package.optional-dependencies]
 mpi = [
     { name = "mpi4py" },
-]
-
-[[package]]
-name = "mpifield"
-version = "0.1.0"
-source = { git = "https://github.com/max-models/mpifield?branch=devel#41dcf081a6e0e17927a826011676d90e7c357f1a" }
-dependencies = [
-    { name = "cunumpy" },
-    { name = "maybempi" },
-    { name = "methodcard" },
-    { name = "mpiarray" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
-    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pyccel", marker = "sys_platform != 'emscripten'" },
-    { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scope-profiler" },
-    { name = "xarray", version = "2025.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "xarray", version = "2026.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 
 [[package]]
@@ -3418,22 +3399,24 @@ wheels = [
 
 [[package]]
 name = "patchwork-amr"
-version = "0.2.0"
-source = { git = "https://github.com/max-models/patchwork?branch=devel#f5ab05c04a3bd551b042d3cc1dd170f76c686166" }
+version = "0.3.0"
+source = { git = "https://github.com/max-models/patchwork?branch=devel#510e859bfb9c4ea08b83ac58a04460b15a60c9ff" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
     { name = "methodcard" },
     { name = "mpiarray" },
-    { name = "mpifield" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyccel", marker = "sys_platform != 'emscripten'" },
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "scope-profiler" },
     { name = "threadpoolctl" },
+    { name = "xarray", version = "2025.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "xarray", version = "2026.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 
 [[package]]
@@ -3605,15 +3588,16 @@ wheels = [
 
 [[package]]
 name = "plasma-params"
-version = "0.1.0"
-source = { git = "https://github.com/max-models/plasma-params?branch=devel#a32c13a3bb7e8a99d0867e82e081100fc1a0b57e" }
+version = "0.2.0"
+source = { git = "https://github.com/max-models/plasma-params?branch=devel#40c79a1d65fe3387500cddf0f8b8607ba450af4b" }
 dependencies = [
     { name = "astropy", version = "6.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "astropy", version = "8.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "jsonschema" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "sympy" },
+    { name = "pyyaml" },
 ]
 
 [[package]]
@@ -3640,13 +3624,14 @@ web = [
 [[package]]
 name = "plasmacoll"
 version = "0.6.0"
-source = { git = "https://github.com/max-models/plasmacoll?branch=devel#1ac0b495f918a7a4e01f50d9dcd0ecd850d92879" }
+source = { git = "https://github.com/max-models/plasmacoll?branch=devel#2a873f41fb632215df425fafbf78848a6a7f00f4" }
 dependencies = [
     { name = "cunumpy" },
     { name = "methodcard" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "plasma-params" },
     { name = "pyccel", marker = "sys_platform != 'emscripten'" },
     { name = "scope-profiler" },
 ]
@@ -4960,8 +4945,8 @@ wheels = [
 
 [[package]]
 name = "scope-profiler"
-version = "0.9.0"
-source = { git = "https://github.com/max-models/scope-profiler?branch=devel#893f73c1200828b992d81ba231f76c540b49a6e2" }
+version = "0.10.0"
+source = { git = "https://github.com/max-models/scope-profiler?branch=devel#0820ccb99f043cc1cdc5f46900d1192fb0181c28" }
 dependencies = [
     { name = "h5py" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -5007,7 +4992,7 @@ wheels = [
 [[package]]
 name = "simgeometry"
 version = "0.2.1"
-source = { git = "https://github.com/max-models/simgeometry?branch=devel#21e847358042afb43d621d85b4761b4566ff81dd" }
+source = { git = "https://github.com/max-models/simgeometry?branch=devel#7ac2aa1d22696f1a44677aacef409db2423a761a" }
 dependencies = [
     { name = "cunumpy" },
     { name = "maybempi" },
