@@ -131,6 +131,7 @@ def test_stable_plasma_has_no_anomalous_transport() -> None:
         QuasilinearTransport(weighting="sum")
 
 
+@pytest.mark.slow
 def test_hall_thruster_ion_trapping_level() -> None:
     # the fastest ECDI mode (band 3) with Lafleur's ion trapping, C = 1: nu_ano / omega_ce
     # ~ 0.3, about 5 times Bohm's 1/16 and 30 times the ~1/100 of thruster channels (with

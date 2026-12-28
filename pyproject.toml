@@ -66,6 +66,7 @@ optional-dependencies.test = [
   "pyccel>2.0",
   "pytest",
   "pytest-cov",
+  "pytest-xdist",
   "simgeometry>=0.2.1",
 ]
 urls.Source = "https://github.com/max-models/fluidplasma"
@@ -102,7 +103,10 @@ typeCheckingMode = "standard"
 ini_options.pythonpath = [ "src" ]
 ini_options.testpaths = [ "src" ]
 ini_options.addopts = "-ra"
-ini_options.markers = [ "convergence: an order-of-accuracy test of a method card" ]
+ini_options.markers = [
+  "convergence: an order-of-accuracy test of a method card",
+  "slow: takes more than about two seconds; not run on pull requests into devel",
+]
 
 [tool.coverage]
 run.omit = [ "*/tests/*", "*/kernels/*/*_pyccel.py" ]

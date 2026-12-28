@@ -402,6 +402,7 @@ def driver_models(driver):
     return plasma, start, gas, fill, feed
 
 
+@pytest.mark.slow
 def test_the_driver_gas_depletes_and_heats_in_the_plasma(driver_models) -> None:
     """The gas in the 25 kW plasma: balances to round-off, depleted, heated."""
     plasma, start, gas, fill, feed = driver_models
@@ -435,6 +436,7 @@ def driver_length(gas: NeutralFluid2D) -> float:
     return float(gas.grid.y_edges[-1])
 
 
+@pytest.mark.slow
 def test_the_plasma_and_the_gas_reach_a_common_steady_state(driver_models) -> None:
     """The coupled passes converge; the nuclei fed leave through the grid."""
     plasma, start, gas, fill, feed = driver_models

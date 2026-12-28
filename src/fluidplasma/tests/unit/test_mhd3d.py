@@ -10,6 +10,7 @@ from fluidplasma.mhd3d import CONSERVED_3D, MHD3D
 BOX = ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0))
 
 
+@pytest.mark.slow
 def test_alfven_wave_converges_at_second_order():
     errors = []
     for cells in (8, 16):

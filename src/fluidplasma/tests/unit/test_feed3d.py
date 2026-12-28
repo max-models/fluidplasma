@@ -56,6 +56,7 @@ def coax(length, h, frequency=1e6, regularization=1e-6, reverse=False):
     )
 
 
+@pytest.mark.slow
 def test_coax_impedance_per_length_matches_the_closed_form():
     h, frequency = 0.001, 1e6
     short, long = (
@@ -88,6 +89,7 @@ def test_feed_is_compatible_and_the_gauge_does_not_matter():
     assert reverse == pytest.approx(results[1], rel=1e-10)
 
 
+@pytest.mark.slow
 def test_ring_of_wire():
     """A ring of copper wire with a feed across a gap: L and R of the right size."""
     radius, wire, half, gap, h = 0.02, 0.004, 0.05, 0.002, 0.004

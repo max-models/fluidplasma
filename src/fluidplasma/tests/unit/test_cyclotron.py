@@ -200,6 +200,7 @@ def test_large_kz_is_the_drift_driven_ion_acoustic_instability(drift: float) -> 
     assert root.imag == pytest.approx(gamma, rel=0.1)
 
 
+@pytest.mark.slow
 def test_hall_thruster_ecdi_grows_near_the_cyclotron_resonances() -> None:
     # (e) the fastest modes sit just above k_y V_d = n omega_ce, growth of order omega_pi
     plasma = _thruster()

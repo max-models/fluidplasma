@@ -54,6 +54,7 @@ def discharge(momentum: bool = True, **settings) -> Fluid1D:
     )
 
 
+@pytest.mark.slow
 def test_without_a_field_the_transport_is_the_electrons_own() -> None:
     plain = discharge()
     magnetized = discharge(cross_field=CrossFieldTransport())

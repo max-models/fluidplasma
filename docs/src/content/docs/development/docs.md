@@ -11,6 +11,9 @@ The site in `docs/` is built with [Astro](https://astro.build/) and
   Each notebook is executed and its outputs (text, images, tables) are written into an MDX page.
 - **Full examples**, built from Python scripts in `examples/` by `docs/tools/examples.py`.
   Each page shows the module docstring, the complete source file, and its Matplotlib plots.
+  They take 20 to 40 minutes together, so a pull request into `devel` and a push to `devel` run only
+  the scripts that changed and take the other plots from the site (`--reuse`). The nightly build
+  runs all of them: it finds the examples that a change of the package breaks.
 - **Profiling**, written by `scope-profiler site` from `profiling/profiling.yaml` and the runs in
   [max-models/profiling-catalog](https://github.com/max-models/profiling-catalog). Without
   network, or before the first run, its pages say that there are no runs yet.

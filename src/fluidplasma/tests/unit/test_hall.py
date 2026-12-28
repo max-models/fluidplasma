@@ -150,6 +150,7 @@ def test_without_ionization_and_voltage_the_gas_streams_through() -> None:
     assert state.thrust < 1.0e-3
 
 
+@pytest.mark.slow
 def test_spt100_lands_in_the_range_of_the_thruster(spt100) -> None:
     """300 V and 5 mg/s: a few amperes, about 100 mN, ions near 20 km/s."""
     model, state = spt100
@@ -168,6 +169,7 @@ def test_spt100_lands_in_the_range_of_the_thruster(spt100) -> None:
     assert 0.3 < state.anode_efficiency < 0.8
 
 
+@pytest.mark.slow
 def test_the_dataset_and_a_continued_run(spt100) -> None:
     model, state = spt100
     data = state.to_dataset()

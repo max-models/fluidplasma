@@ -115,6 +115,7 @@ def test_local_limit_on_a_uniform_gradient_slab() -> None:
         assert abs(modes.omega[j] - local.omega[0]) < 0.1 * abs(local.omega[0])
 
 
+@pytest.mark.slow
 def test_grid_convergence_is_first_order() -> None:
     growth = [
         NonlocalDispersion(_boeuf(points)).solve(M5).drift().growth_rate
@@ -125,6 +126,7 @@ def test_grid_convergence_is_first_order() -> None:
     assert abs(growth[2] - growth[1]) < 0.03 * growth[2]
 
 
+@pytest.mark.slow
 def test_boeuf_regression() -> None:
     # the drift fluid at N = 200: one growing branch peaked at 18 mm, 1.6 cm at +7.2 km/s
     eq = _boeuf(200)
@@ -140,6 +142,7 @@ def test_boeuf_regression() -> None:
     assert len(NonlocalDispersion(eq, gyroaverage=True).solve(M5).drift()) == 0
 
 
+@pytest.mark.slow
 def test_boeuf_with_electron_inertia() -> None:
     eq = _boeuf(200)
     model = NonlocalDispersion(eq, inertia=True)

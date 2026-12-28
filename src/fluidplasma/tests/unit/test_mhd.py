@@ -292,6 +292,7 @@ def _hot_spot(field, conduction, cells=64, t=2e-3):
     return model, data, (data.pressure / data.density).values, before
 
 
+@pytest.mark.slow
 def test_conduction_along_an_aligned_field_is_one_dimensional_diffusion():
     kappa, t = 10.0, 2e-3
     model, data, temperature, before = _hot_spot((1.0, 0.0), (kappa, 0.0), t=t)
@@ -350,6 +351,7 @@ def test_walls_conserve_mass_and_energy_and_keep_the_normal_field_zero():
         assert np.abs(edge).max() < 1e-15  # A_z constant along a wall: B_n = 0
 
 
+@pytest.mark.slow
 def test_rayleigh_taylor_grows_and_a_strong_field_holds_it():
     free = MHD2D.rayleigh_taylor(16)
     free.run(4.0)

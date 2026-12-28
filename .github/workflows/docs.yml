@@ -2,13 +2,16 @@ name: Docs
 
 # The Astro + Starlight site in docs/: hand-written pages, the executed notebooks and the API
 # reference. Built on every push and pull request with the shared workflow of
-# max-models/maxpages; deployed to GitHub Pages from devel.
+# max-models/maxpages; deployed to GitHub Pages from devel. A pull request into devel and a push to
+# devel run only the notebooks and examples that changed; the nightly run runs all of them.
 
 on:
   push:
     branches: ["main", "devel"]
   # any base: a stacked pull request targets the branch below it
   pull_request:
+  schedule:
+    - cron: "41 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,11 +27,22 @@ jobs:
   docs:
     uses: max-models/maxpages/.github/workflows/docs.yml@v0
     with:
+      nightly: true
       extras: docs
       pyodide: true
-      # the full examples, then the profiling runs and their section (profiling/profiling.yaml)
+      # the full examples, then the profiling runs and their section (profiling/profiling.yaml).
+      # Examples that did not change take their plots from the site, except in the nightly run; a
+      # pull request into devel (LIGHT, a merge commit) runs only those that it changes itself
       pre-build: |
-        uv run python docs/tools/examples.py
+        site=https://max-models.github.io/fluidplasma
+        if [ "$LIGHT" = true ]; then
+          git fetch --quiet --depth=2 origin "$GITHUB_SHA"
+          uv run python docs/tools/examples.py --reuse "$site" --changed "$GITHUB_SHA^1"
+        elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = devel ]; then
+          uv run python docs/tools/examples.py --reuse "$site"
+        else
+          uv run python docs/tools/examples.py
+        fi
         make profiling PYTHON=.venv/bin/python
       smoke-paths: |
         getting-started/installation/index.html
@@ -71,3 +85,14 @@ jobs:
           echo "$RESULTS" | jq -e --arg skip "$MAY_SKIP" 'all(to_entries[];
             .value.result == "success"
             or (.value.result == "skipped" and (.key | IN($skip | split(" ")[]))))' > /dev/null
+
+  # An issue when the build or the deployment of devel fails, closed when it works again.
+  report:
+    if: always() && github.event_name != 'pull_request'
+    needs: [docs]
+    permissions:
+      actions: read
+      issues: write
+    uses: max-models/template-python/.github/workflows/shared_failure_issue.yml@devel
+    with:
+      results: ${{ toJSON(needs) }}

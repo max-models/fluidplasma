@@ -397,6 +397,7 @@ def test_a_metal_needs_the_electrodes_valid_options_and_a_state_with_the_metal()
     assert list(plain.species.values) == ["Ar+"]
 
 
+@pytest.mark.slow
 def test_a_short_1d_run_with_a_copper_target_sputters_and_ionizes_the_metal_twice() -> (
     None
 ):

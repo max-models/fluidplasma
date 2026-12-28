@@ -78,6 +78,7 @@ def test_refill_handed_to_the_gas_model():
     assert model.refill_rate == 0.0
 
 
+@pytest.mark.slow
 def test_the_gas_loses_what_the_plasma_ionizes():
     """Closed gas, no return: the argon lost is the ionization recorded, to rounding."""
     coupled = GasCoupledDriftFluid(plasma(), gas(), window=5e-8, return_ions=False)

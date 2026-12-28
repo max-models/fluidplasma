@@ -275,6 +275,7 @@ def test_ion_acoustic_speed_of_the_closure():
     assert np.pi / np.mean(np.diff(zeros)) / k == pytest.approx(speed, rel=0.01)
 
 
+@pytest.mark.slow
 def test_anode_exchange_pins_the_hump_height():
     """The controller drives ``Delta phi`` to the target through ``nu_a``."""
     model = IonizationFront1D.uniform(

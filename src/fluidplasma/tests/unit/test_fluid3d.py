@@ -118,6 +118,7 @@ def test_a_state_uniform_along_z_is_the_2d_one() -> None:
     assert np.max(np.abs(after3.velocities["Ar+"][2])) < 1e-6
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ndim", [1, 3])
 def test_a_slab_is_fluid1d(ndim) -> None:
     """Fluid1D's discharge on a 1D hierarchy and on a 3D one uniform in y and z."""
@@ -308,6 +309,7 @@ def ambipolar_error(cells: int) -> float:
     return float(np.max(np.abs(state.densities["H2+"] / exact - 1.0)))
 
 
+@pytest.mark.slow
 def test_ambipolar_diffusion_in_a_box_converges_to_its_closed_form() -> None:
     """First order: 2.2 % on 8^3 cells, 1.2 % on 16^3."""
     coarse, fine = ambipolar_error(8), ambipolar_error(16)
@@ -381,6 +383,7 @@ def near_the_middle(grid: PatchGrid, half_width: float) -> np.ndarray:
     return np.all(np.abs(grid.centres - 0.5 * SIZE) < half_width, axis=1)
 
 
+@pytest.mark.slow
 def test_refined_patches_converge_with_the_uniform_fine_grid() -> None:
     """A smooth blob (width 1 cm, loss length 5 mm in a 10 cm cube).
 
