@@ -103,12 +103,14 @@ def run_example(source: Path) -> int:
     output = PUBLIC / slug_of(source)
     output.mkdir(parents=True)
     plt.close("all")
-    previous = Path.cwd()
+    previous, arguments = Path.cwd(), sys.argv
     try:
         os.chdir(source.parent)
+        sys.argv = [str(source)]  # not the options of this tool
         runpy.run_path(str(source), run_name="__main__")
     finally:
         os.chdir(previous)
+        sys.argv = arguments
     numbers = plt.get_fignums()
     for index, number in enumerate(numbers, start=1):
         figure = plt.figure(number)
