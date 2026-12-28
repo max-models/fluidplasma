@@ -79,6 +79,7 @@ def test_a_closed_box_conserves_every_species(momentum: bool) -> None:
     assert not np.allclose(end.densities["e"], electrons, rtol=1e-3)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("length", "tolerance"), [(0.05, 0.15), (0.5, 0.05)])
 def test_ambipolar_diffusion_from_a_uniform_source_is_a_parabola(
     length: float, tolerance: float
@@ -104,6 +105,7 @@ def test_ambipolar_diffusion_from_a_uniform_source_is_a_parabola(
     assert state.densities["e"][middle] == pytest.approx(density[middle], rel=1e-3)
 
 
+@pytest.mark.slow
 def test_collisional_ions_with_momentum_drift_and_diffuse() -> None:
     """With strong friction the momentum equation is drift-diffusion: the same profile."""
     mu_e, mu_i, length, peak = 30.0, 0.01, 0.05, 1.0e16
@@ -132,6 +134,7 @@ def test_collisional_ions_with_momentum_drift_and_diffuse() -> None:
     assert inertial[20:-20] == pytest.approx(drift[20:-20], rel=2e-4)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("share", [0.5, 0.25])
 @pytest.mark.parametrize(
     ("density", "cells", "tolerance"), [(1.0e15, 400, 0.05), (1.0e16, 1200, 0.02)]
@@ -351,6 +354,7 @@ def test_bad_models_are_refused() -> None:
         plasma(0.01, 10, reactions=[Reaction(("e", "Xe"), ("e",), 1.0)])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("momentum", [False, True])
 def test_an_outflow_takes_its_speed_times_the_density(momentum: bool) -> None:
     """A source between a symmetry plane and an outflow: the level follows the speed."""
@@ -385,6 +389,7 @@ def test_an_outflow_takes_its_speed_times_the_density(momentum: bool) -> None:
     )
 
 
+@pytest.mark.slow
 def test_an_outflow_takes_its_energy_factor_times_the_temperature() -> None:
     """Heated electrons leave through an outflow with ``f T_e`` each.
 

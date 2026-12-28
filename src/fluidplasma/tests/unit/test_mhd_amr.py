@@ -287,6 +287,7 @@ def test_a_very_thin_harris_sheet_is_finite() -> None:
     )
 
 
+@pytest.mark.slow
 def test_several_plasmoids_on_patches_follow_the_uniform_mesh() -> None:
     """Above the plasmoid threshold (S = 2e4): islands that move, across many regrids."""
     from fluidplasma.mhd import harris_sheets, sheet_diagnostics
@@ -348,6 +349,7 @@ def _refined_decay_error(n: int) -> float:
     return float(np.mean(np.abs(leaf["magnetic_field_y"] - exact)) / (amp * decay))
 
 
+@pytest.mark.slow
 def test_resistive_decay_converges_at_second_order_across_a_coarse_fine_edge() -> None:
     """The quadratic halos of the potential keep the current at the edge accurate."""
     coarse, fine = _refined_decay_error(16), _refined_decay_error(32)

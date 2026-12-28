@@ -141,6 +141,7 @@ def test_impedance_tube_converges_at_second_order_and_staircase_does_not():
     assert scale * stairs.loss / loss - 1 > 0.2
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("conductor", ["slotted tube", "sphere"])
 def test_iterative_solver_matches_the_direct_one(conductor):
     h = 0.005
@@ -221,6 +222,7 @@ def test_slotted_tube_loss_matches_ngsolve_in_2d(slits):
     assert scale * stair.loss / NGSOLVE_2D[slits] - 1 > 0.15
 
 
+@pytest.mark.slow
 def test_slotted_tube_losses_match_ngsolve_in_3d():
     """The finite tube, one eighth, h = 2.5 mm: within 6 %, and the slits' effect.
 

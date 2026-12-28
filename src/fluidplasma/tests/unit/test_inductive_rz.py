@@ -33,6 +33,7 @@ def loop_potential(r, z, radius, current=1.0):
     return MU_0 * current / (np.pi * k) * np.sqrt(radius / r) * shape
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", GRIDS)
 def test_the_field_of_a_current_loop(kind):
     radius, spacing = 0.1, 1.0e-3

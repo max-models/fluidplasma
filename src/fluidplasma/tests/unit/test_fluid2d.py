@@ -93,6 +93,7 @@ def hydrogen_guess(fluid: Fluid, density: float, te: float, shape):
 # --- the 1D limit and conservation ----------------------------------------------------
 
 
+@pytest.mark.slow
 def test_a_slab_with_poissons_equation_is_fluid1d() -> None:
     """The same discharge as Fluid1D's test, on the faces of a 2D grid: to round-off."""
     species = [FluidSpecies(ELECTRON, 1.0e3), FluidSpecies(ARGON_ION, 10.0)]
@@ -351,6 +352,7 @@ def test_the_lorentz_force_pushes_the_electrons_off_the_coil(driver) -> None:
     )
 
 
+@pytest.mark.slow
 def test_the_coupled_column_balances_power_as_the_global_model(driver) -> None:
     """The field and the fluid at 25 kW absorbed, against the global model.
 
@@ -416,6 +418,7 @@ def test_the_coupled_column_balances_power_as_the_global_model(driver) -> None:
     assert lieberman.electron_density > 1.3 * state.mean(ne)
 
 
+@pytest.mark.slow
 def test_a_driver_reaches_a_steady_state(driver) -> None:
     """The r–z driver heated uniformly: ions leave through the side and both ends."""
     grid = driver_cylinder(driver, 5)

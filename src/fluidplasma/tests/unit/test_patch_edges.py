@@ -141,6 +141,7 @@ def test_the_coil_current_is_divergence_free_on_patches():
     assert abs(patches.curl() @ patches.gradient()).max() == 0
 
 
+@pytest.mark.slow
 def test_a_feed_on_patches_matches_the_fine_grid():
     """A short coax fed across a gap, with patches over the conductors' surfaces."""
     half, length, gap = 0.015, 0.006, 0.002

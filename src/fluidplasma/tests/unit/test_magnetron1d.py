@@ -23,6 +23,7 @@ def classical():
     return Magnetron1D(cells=CELLS).steady_state()
 
 
+@pytest.mark.slow
 def test_the_discharge_reaches_a_steady_state_with_a_uniform_current(
     classical,
 ) -> None:
@@ -81,6 +82,7 @@ def test_the_numbers_are_those_of_boeuf_to_a_factor_of_a_few(classical) -> None:
     assert efield == pytest.approx(BOEUF["electric_field"], rel=0.3)
 
 
+@pytest.mark.slow
 def test_a_hall_parameter_closure_from_a_warm_start(classical) -> None:
     case = Magnetron1D(cells=CELLS, anomalous=HallParameter(((0.0, 200.0),)))
     state = case.steady_state(classical)

@@ -90,6 +90,7 @@ def test_the_0d_plasma_in_the_field_matches_the_exact_0d_coupling(driver, kind):
     assert state.rf_power == pytest.approx(25e3 / state.efficiency)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", GRIDS)
 def test_the_generator_power_is_a_converged_fixed_point(driver, kind):
     state = coupling(driver, kind).at_rf_power(40e3, tolerance=1e-8)

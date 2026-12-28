@@ -24,6 +24,7 @@ def box_mesh(shape=(16, 16, 8), bounds=BOX, periodic=(True,) * 3) -> AMRHierarch
     return AMRHierarchy(shape, bounds=bounds, periodic=periodic)
 
 
+@pytest.mark.slow
 def test_sheets_uniform_along_z_follow_the_2d_model() -> None:
     options = {"width": 0.1, "perturbation": 0.05}
     solid = box_mesh((32, 32, 4), ((0, 4), (0, 2), (0, 0.5)))
@@ -75,6 +76,7 @@ def oblique_run(shape, levels: int) -> tuple[list[dict], MHD3D, int]:
     return history, model, regrids
 
 
+@pytest.mark.slow
 def test_an_oblique_mode_on_patches_follows_the_uniform_mesh() -> None:
     refined, model, regrids = oblique_run((16, 24, 8), 1)
     uniform, _, _ = oblique_run((32, 48, 16), 0)

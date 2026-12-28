@@ -218,6 +218,7 @@ def uniform_plasma(ny: int = 32, nx: int = 4, **settings) -> DriftFluid2D:
     return DriftFluid2D(0.0012 * nx, 0.016, nx, ny, **{**defaults, **settings})
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mode", [1, 2])
 def test_the_uniform_plasma_grows_as_the_dispersion_relation_says(mode: int) -> None:
     # An x-uniform perturbation of a uniform plasma drifting in crossed fields: the
@@ -475,6 +476,7 @@ def test_the_energy_loss_is_implicit_so_a_huge_step_stays_bounded() -> None:
     assert te.max() < 200.0
 
 
+@pytest.mark.slow
 def test_a_short_1d_run_with_the_energy_equation_does_not_run_away() -> None:
     gas = 0.6 / (1.380649e-23 * 300.0)
     model = DriftFluid2D(
@@ -496,6 +498,7 @@ def test_a_short_1d_run_with_the_energy_equation_does_not_run_away() -> None:
     assert np.all(np.isfinite(final.potential))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mode", [1, 2])
 def test_the_jacobian_and_the_time_domain_agree_with_the_dispersion_relation(
     mode: int,
